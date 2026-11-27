@@ -4,6 +4,8 @@ import numpy as np
 import json
 import pytest
 
+from algorithms.base import Algorithm
+from algorithms.boltzmann import _conditional_probability_plus
 from algorithms.registry import (
     create_algorithm,
     register_algorithm,
@@ -33,6 +35,7 @@ def test_example_configurations_validate_and_plan_cpu_runs():
         "benchmark_local_search_cpu.yaml",
         "benchmark_heuristics_cpu.yaml",
         "benchmark_gset.yaml",
+        "benchmark_gset_comparison.yaml",
     ):
         config = load_config(ROOT / "configs" / name)
         assert validate_config(config) == []
@@ -53,17 +56,13 @@ def test_registry_declares_only_real_cpu_implementations():
     assert supported_backends("hopfield") == frozenset({"cpu"})
     assert supported_backends("boltzmann") == frozenset({"cpu"})
     assert supported_backends("spiking_neural_network") == frozenset({"cpu"})
-    assert supported_backends("qaoa") == frozenset({"quantum_simulator", "quantum"})
-    assert create_algorithm("local_search", {"max_iterations": 2}).name == "local_search"
+    local_search = create_algorithm("local_search", {"max_iterations": 2})
+    assert isinstance(local_search, Algorithm)
+    assert local_search.name == "local_search"
     assert create_algorithm("hopfield", {"max_iterations": 2}).name == "hopfield"
     assert create_algorithm("boltzmann", {"steps": 2}).name == "boltzmann"
     assert create_algorithm("spiking_neural_network", {"time_steps": 2}).name == "spiking_neural_network"
     assert get_backend("cpu").available
-    assert get_backend("quantum_simulator").available
-    quantum_backend = get_backend("quantum")
-    assert quantum_backend is not None
-    if not quantum_backend.available:
-        assert quantum_backend.reason
     assert not get_backend("gpu").available
 
 
@@ -136,6 +135,22 @@ def test_hopfield_is_reproducible_and_converges_to_a_one_flip_stable_solution():
     assert np.array_equal(first.solution, second.solution)
     assert first.objective_value == pytest.approx(graph.evaluate(first.solution))
     assert all(graph.flip_delta(first.solution, node) <= 0 for node in range(graph.n_variables))
+    edge_weight_sum = sum(weight for _, _, weight in graph.iter_edges())
+    assert first.metadata["final_energy"] == pytest.approx(
+        edge_weight_sum - 2 * first.objective_value
+    )
+    assert first.metadata["final_energy"] <= first.metadata["initial_energy"]
+
+
+def test_hopfield_detects_stability_when_iteration_budget_ends_at_sweep_boundary():
+    graph = MaxCutProblem(np.zeros((3, 3)))
+    result = create_algorithm("hopfield", {"max_iterations": 3}).solve(
+        graph, hardware="cpu", seed=5
+    )
+    assert result.metadata["neuron_updates"] == 3
+    assert result.metadata["sweeps"] == 1
+    assert result.metadata["converged"]
+    assert result.metadata["final_energy"] == 0.0
 
 
 def test_hopfield_supports_signed_gset_style_weights():
@@ -155,6 +170,11 @@ def test_hopfield_reports_time_limit_and_rejects_gpu_explicitly():
     timed = algorithm.solve(graph, hardware="cpu", seed=1, time_limit_seconds=0)
     assert timed.status == "time_limit"
     assert np.isfinite(timed.objective_value)
+    for invalid_limit in (-1, float("nan")):
+        with pytest.raises(ValueError, match="time_limit_seconds"):
+            algorithm.solve(
+                graph, hardware="cpu", seed=1, time_limit_seconds=invalid_limit
+            )
     with pytest.raises(ValueError, match="Hardware not supported"):
         algorithm.solve(graph, hardware="gpu", seed=1)
 
@@ -167,9 +187,23 @@ def test_boltzmann_gibbs_sampling_is_reproducible_and_verifies_best_state():
     assert first.status == "completed"
     assert first.metadata["dynamics"] == "asynchronous_single_spin_gibbs"
     assert first.metadata["gibbs_updates"] == 500
+    assert first.metadata["spin_flips"] <= first.metadata["gibbs_updates"]
+    assert first.metadata["flip_rate"] == pytest.approx(
+        first.metadata["spin_flips"] / first.metadata["gibbs_updates"]
+    )
     assert np.array_equal(first.solution, second.solution)
     assert first.objective_value == pytest.approx(graph.evaluate(first.solution))
     assert first.objective_value >= first.metadata["final_chain_objective_value"]
+    edge_weight_sum = sum(weight for _, _, weight in graph.iter_edges())
+    assert first.metadata["initial_energy"] == pytest.approx(
+        edge_weight_sum - 2 * first.metadata["initial_objective_value"]
+    )
+    assert first.metadata["best_energy"] == pytest.approx(
+        edge_weight_sum - 2 * first.objective_value
+    )
+    assert first.metadata["final_chain_energy"] == pytest.approx(
+        edge_weight_sum - 2 * first.metadata["final_chain_objective_value"]
+    )
     with pytest.raises(ValueError, match="Hardware not supported"):
         algorithm.solve(graph, hardware="gpu", seed=11)
     signed_graph = MaxCutProblem(
@@ -178,6 +212,23 @@ def test_boltzmann_gibbs_sampling_is_reproducible_and_verifies_best_state():
     signed_result = algorithm.solve(signed_graph, hardware="cpu", seed=11)
     assert signed_result.objective_value == pytest.approx(
         signed_graph.evaluate(signed_result.solution)
+    )
+
+
+def test_boltzmann_validates_time_limit():
+    graph = erdos_renyi(4, 0.5, seed=3)
+    algorithm = create_algorithm("boltzmann", {"steps": 2})
+    for invalid_limit in (-1, float("nan")):
+        with pytest.raises(ValueError, match="time_limit_seconds"):
+            algorithm.solve(
+                graph, hardware="cpu", seed=1, time_limit_seconds=invalid_limit
+            )
+
+
+def test_boltzmann_gibbs_conditional_matches_ising_field_symmetry():
+    assert _conditional_probability_plus(0.0, 1.0) == pytest.approx(0.5)
+    assert _conditional_probability_plus(2.0, 1.0) == pytest.approx(
+        1.0 - _conditional_probability_plus(-2.0, 1.0)
     )
 
 
@@ -205,6 +256,20 @@ def test_spiking_network_is_reproducible_and_only_reports_cpu_simulation():
     assert first.metadata["model"] == "paired_competitive_lif"
     assert first.metadata["neuromorphic_hardware_used"] is False
     assert first.metadata["provider"] == "cpu_snn_simulator"
+    assert first.metadata["initialization_distribution"] == "iid_uniform_spins"
+    assert first.metadata["update_order_distribution"] == (
+        "uniform_random_permutation_per_sweep"
+    )
+    assert first.metadata["spike_noise_model"] == "none"
+    assert first.metadata["synaptic_model"] == "weighted_ising_local_field"
+    assert first.metadata["synaptic_events"] >= 0
+    assert 0 <= first.metadata["firing_rate"] <= 1
+    assert first.metadata["active_neurons"] <= 2 * graph.n_variables
+    assert first.metadata["spin_state_updates"] <= first.metadata[
+        "spin_update_attempts"
+    ]
+    assert first.metadata["max_positive_membrane_potential"] >= 0
+    assert first.metadata["max_negative_membrane_potential"] >= 0
     assert np.array_equal(first.solution, second.solution)
     assert first.objective_value == pytest.approx(graph.evaluate(first.solution))
     with pytest.raises(ValueError, match="Hardware not supported"):
@@ -224,52 +289,12 @@ def test_neuromorphic_snn_plan_is_explicitly_unavailable_without_provider():
     assert all("provider" in item["compatibility"] for item in snn_runs)
 
 
-def test_qaoa_simulator_is_reproducible_and_returns_verified_cut():
-    graph = erdos_renyi(5, 0.5, seed=11, weighted=True)
-    algorithm = create_algorithm(
-        "qaoa", {"depth": 1, "optimizer_iterations": 8, "max_nodes": 8},
-        hardware="quantum_simulator",
-    )
-    first = algorithm.solve(graph, hardware="quantum_simulator", seed=19)
-    second = algorithm.solve(graph, hardware="quantum_simulator", seed=19)
-    assert first.status == "completed"
-    assert np.array_equal(first.solution, second.solution)
-    assert first.objective_value == pytest.approx(graph.evaluate(first.solution))
-    assert first.metadata["provider"] == "numpy_statevector_simulator"
-    assert first.metadata["quantum_hardware_used"] is False
-    assert first.metadata["statevector_dimension"] == 32
-    with pytest.raises(ValueError, match="quantum_simulator"):
-        algorithm.solve(graph, hardware="quantum", seed=19)
-
-
-def test_qaoa_configuration_accepts_configured_ibm_backend():
-    config = {
-        "experiment": {"seed": 1, "repetitions": 1, "output": {"root": "results"}},
-        "execution": {"time_limit_seconds": 2},
-        "graphs": [{"name": "tiny", "type": "erdos_renyi", "sizes": [5]}],
-        "algorithms": [{"name": "qaoa", "params": {"max_nodes": 4}}],
-        "backends": [{"name": "quantum", "params": {}}],
-    }
-    assert validate_config(config) == []
-
-
-def test_qaoa_parameters_are_validated():
-    config = {
-        "experiment": {"seed": 1, "repetitions": 1, "output": {"root": "results"}},
-        "execution": {"time_limit_seconds": 2},
-        "graphs": [{"name": "tiny", "type": "erdos_renyi", "sizes": [5]}],
-        "algorithms": [{"name": "qaoa", "params": {"depth": 0}}],
-        "backends": [{"name": "quantum_simulator", "params": {}}],
-    }
-    assert any("params.depth" in error for error in validate_config(config))
-
-
 def test_backend_specific_algorithm_provider_can_be_registered():
     def marker_factory(params):
-        return "cpu", params
+        return create_algorithm("local_search", params)
 
     def hardware_factory(params):
-        return "neuromorphic", params
+        return create_algorithm("hopfield", params)
 
     register_algorithm("test_provider_extension", marker_factory, backends={"cpu"})
     register_backend_implementation(
@@ -277,9 +302,13 @@ def test_backend_specific_algorithm_provider_can_be_registered():
     )
     register_backend(BackendCapability("test_neuro_target", True))
     assert get_backend("test_neuro_target").available
-    assert create_algorithm(
-        "test_provider_extension", {"x": 1}, hardware="test_neuro_target"
-    ) == ("neuromorphic", {"x": 1})
+    implementation = create_algorithm(
+        "test_provider_extension",
+        {"max_iterations": 3},
+        hardware="test_neuro_target",
+    )
+    assert isinstance(implementation, Algorithm)
+    assert implementation.name == "hopfield"
 
 
 def test_neuromorphic_energy_requires_an_explicit_meter_provider():
@@ -304,26 +333,6 @@ def test_neuromorphic_energy_requires_an_explicit_meter_provider():
     measured = PhysicalEnergyMeter.start("test_neuromorphic_meter").finish()
     assert measured["joules"] == pytest.approx(2.75)
     assert measured["status"] == "measured"
-
-
-def test_quantum_simulator_energy_uses_cpu_package_meter(monkeypatch):
-    class Counter:
-        def read(self):
-            return (0,)
-
-        def difference_joules(self, start, end):
-            return 1.25
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(
-        "metrics.physical_energy._rapl_package_counter", lambda: Counter()
-    )
-    measurement = PhysicalEnergyMeter.start("quantum_simulator").finish()
-    assert measurement["joules"] == pytest.approx(1.25)
-    assert measurement["status"] == "measured"
-    assert measurement["scope"] == "cpu_package"
 
 
 def test_solution_validation_rejects_invalid_spins():

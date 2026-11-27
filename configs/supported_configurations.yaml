@@ -9,11 +9,8 @@ supported_algorithms:
   - hopfield
   - boltzmann
   - spiking_neural_network
-  - qaoa
 
 supported_hardware:
   - cpu
   - gpu
   - neuromorphic
-  - quantum
-  - quantum_simulator

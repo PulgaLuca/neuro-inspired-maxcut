@@ -1,7 +1,7 @@
 import time
 import numpy as np
-from contracts import SolveResult
-from algorithms.base import Algorithm
+from contracts import ProgressObserver, SolveResult
+from algorithms.base import Algorithm, report_incumbent
 from backends.cupy_backend import require_cupy, to_cupy_csr
 
 class ExactMaxCut(Algorithm):
@@ -23,18 +23,26 @@ class ExactMaxCut(Algorithm):
         hardware: str,
         seed: int = 0,
         time_limit_seconds: float | None = None,
+        progress_observer: ProgressObserver | None = None,
         **params,
     ) -> SolveResult:
         if hardware == "cpu":
-            return self._solve_with_cpu(graph, seed, time_limit_seconds)
+            return self._solve_with_cpu(
+                graph, seed, time_limit_seconds, progress_observer
+            )
         if hardware == "gpu":
             return self._solve_with_gpu(
-                graph, seed, time_limit_seconds, device_index=int(params.get("device_index", 0))
+                graph, seed, time_limit_seconds,
+                progress_observer,
+                device_index=int(params.get("device_index", 0)),
             )
         raise ValueError(f"Hardware not supported by {self.name}: {hardware}")
 
 
-    def _solve_with_cpu(self, graph, seed: int, time_limit_seconds: float | None = None) -> SolveResult:
+    def _solve_with_cpu(
+        self, graph, seed: int, time_limit_seconds: float | None,
+        progress_observer: ProgressObserver | None,
+    ) -> SolveResult:
         n = graph.n_variables
         if n > self.max_nodes:
             raise ValueError(f"Exact supports maximum {self.max_nodes} nodes; received {n}.")
@@ -42,6 +50,10 @@ class ExactMaxCut(Algorithm):
         start = time.perf_counter()
         best_solution = np.ones(n, dtype=np.int8)
         best_value, evaluated = float(graph.evaluate(best_solution)), 0
+        report_incumbent(
+            progress_observer, best_value, start,
+            work_units=0, work_unit="initialization",
+        )
 
         # La simmetria globale permette di fissare l'ultimo spin a +1
         for mask in range(1 << max(0, n - 1)):
@@ -58,6 +70,11 @@ class ExactMaxCut(Algorithm):
         
             if value > best_value:
                 best_value, best_solution = value, sol.copy()
+                report_incumbent(
+                    progress_observer, best_value, start,
+                    work_units=evaluated,
+                    work_unit="candidate_solutions",
+                )
         
         elapsed = time.perf_counter() - start
         status = "completed" if evaluated == (1 << max(0, n - 1)) else "time_limit"
@@ -70,6 +87,7 @@ class ExactMaxCut(Algorithm):
         graph,
         seed: int,
         time_limit_seconds: float | None,
+        progress_observer: ProgressObserver | None,
         *,
         device_index: int,
     ) -> SolveResult:
@@ -85,6 +103,10 @@ class ExactMaxCut(Algorithm):
         best_solution = np.ones(n, dtype=np.int8)
         best_value = float(graph.evaluate(best_solution))
         evaluated = 0
+        report_incumbent(
+            progress_observer, best_value, start,
+            work_units=0, work_unit="initialization",
+        )
         bit_positions = cp.arange(max(0, n - 1), dtype=cp.uint64)
 
         for batch_start in range(0, total_candidates, self.gpu_batch_size):
@@ -105,6 +127,12 @@ class ExactMaxCut(Algorithm):
                 best_solution = cp.asnumpy(candidates[batch_best_index]).astype(np.int8)
                 best_value = batch_best_value
             evaluated += batch_end - batch_start
+            if batch_best_value >= best_value and progress_observer is not None:
+                report_incumbent(
+                    progress_observer, best_value, start,
+                    work_units=evaluated,
+                    work_unit="candidate_solutions",
+                )
 
         cp.cuda.get_current_stream().synchronize()
         elapsed = time.perf_counter() - start

@@ -27,10 +27,6 @@ energy = [
 gpu = [
     "cupy-cuda12x>=13",
 ]
-quantum = [
-    "qiskit>=1.4",
-    "qiskit-ibm-runtime>=0.40",
-]
 dev = [
     "pytest",
     "ruff",

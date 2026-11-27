@@ -283,9 +283,8 @@ CPU fallback. GPU Local Search uses best-improvement instead of CPU
 first-improvement. GPU Simulated Annealing uses multiple independent chains
 (`gpu_replicas`), while Exact enumerates in batches (`gpu_batch_size`). These
 strategies are recorded in the metadata to make comparisons easier to
-interpret. Quantum and neuromorphic hardware still require dedicated
-providers; `quantum_simulator` is instead a separate classical backend for
-QAOA.
+interpret. Neuromorphic hardware remains unavailable until a hardware
+provider is configured.
 
 ```yaml
 # Optional GPU and hardware providers:
@@ -296,10 +295,6 @@ backends:
   - name: "neuromorphic"
     params:
       device: "device_name"
-  - name: "quantum"
-    params:
-      provider: "provider_name"
-      shots: 1000
 ```
 
 The backend `params` keys above are examples of possible options, not
@@ -307,64 +302,6 @@ options implemented or validated by the project. Define parameter names and
 semantics when integrating the relevant SDK or device. Likewise, listing a
 backend alone does not make an algorithm compatible with it: the algorithm
 must implement the path for that hardware.
-
-### QAOA: simulator and quantum provider
-
-`qaoa` supports both the `quantum_simulator` backend and IBM Quantum Runtime.
-The simulator runs on CPU using NumPy and a state vector of size `2^n`, so it
-is useful only as a reference for small graphs. The IBM implementation sends
-QAOA circuits to `SamplerV2` on a real QPU; each run is stochastic and requires
-access, quota, and queue time. `max_nodes` is a software limit for the graph.
-Backend selection is explicit: `quantum` does not fall back to the simulator.
-
-```yaml
-algorithms:
-  - name: "qaoa"
-    params:
-      depth: 1
-      optimizer_iterations: 30
-      optimizer_restarts: 2
-      max_nodes: 16
-backends:
-  - name: "quantum_simulator"
-    params: {}
-```
-
-Results identify `provider: numpy_statevector_simulator`,
-`device: CPU state-vector simulation`, and `quantum_hardware_used: false`.
-When available, the RAPL counter measures the CPU package used by the
-simulator, not quantum hardware.
-
-For IBM, install `pip install -e ".[quantum]"`. Authentication first uses
-`IBM_QUANTUM_TOKEN`; if it is not set, the framework reads `apikey` from the
-Git-ignored local file `src/apikey.json`. Alternatively, specify an external
-credentials file with `IBM_QUANTUM_TOKEN_FILE`. Do not put tokens in YAML.
-The default channel is `ibm_quantum_platform`; you can specify a particular
-backend or let the provider select the least busy one with the required number
-of qubits:
-
-```yaml
-backends:
-  - name: "quantum"
-    params:
-      channel: "ibm_quantum_platform"
-      # backend_name: "ibm_backend_name"  # Optional
-      # instance: "instance-id"            # Optional
-```
-
-The plan checks for the SDK and local token. Connection, authorization, and
-QPU availability are checked during `run`; authentication or service errors
-become failed runs with diagnostics, without switching to the simulator.
-Metadata includes the IBM backend, job identifiers, depth, and shots, but not
-tokens. QPU energy counters are unavailable, so `physical_energy.joules`
-remains null.
-
-`configs/benchmark_qaoa_simulator.yaml` is the simulated QAOA example, and
-`configs/benchmark_qaoa_ibm.yaml` is the IBM QPU example. To compare the same
-graphs with CPU heuristics, use `configs/benchmark_qaoa_cpu.yaml`; these are
-separate configurations because the framework plans the Cartesian product of
-algorithms and backends and must not pair QAOA with the CPU backend or
-heuristics with the quantum simulator.
 
 ## Example scenarios
 
@@ -436,8 +373,6 @@ backends:
     params: {}
   - name: "neuromorphic"
     params: {}
-  - name: "quantum"
-    params: {}
 ```
 
 For a Hopfield/Local Search comparison that can run immediately, use
@@ -467,6 +402,6 @@ NVIDIA GPU, configured through `backends[].params.device_index` (default `0`);
 install support with `pip install -e ".[energy]"`. Both measure the entire
 CPU package or GPU during the run, so concurrent activity is included and the
 measurement is not attributed to the process alone. On Windows, without a
-compatible counter, on non-NVIDIA GPUs, and for neuromorphic/quantum backends
+compatible counter, on non-NVIDIA GPUs, and for neuromorphic backends
 without a specific provider, the result reports `unavailable` and does not
 use estimates.

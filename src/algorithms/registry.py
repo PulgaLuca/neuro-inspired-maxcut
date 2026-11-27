@@ -2,23 +2,21 @@
 from collections.abc import Callable
 from typing import Any
 
+from algorithms.base import Algorithm
 from algorithms.boltzmann import BoltzmannMachine
 from algorithms.exact import ExactMaxCut
 from algorithms.hopfield import HopfieldNetwork
-from algorithms.ibm_qaoa import IBMQAOAMaxCut
 from algorithms.local_search import LocalSearch
-from algorithms.qaoa import QAOAMaxCut
 from algorithms.spiking_neural_network import SpikingNeuralNetwork
 from algorithms.simulated_annealing import SimulatedAnnealing
 
-AlgorithmFactory = Callable[[dict[str, Any]], Any]
+AlgorithmFactory = Callable[[dict[str, Any]], Algorithm]
 
 _ALGORITHMS: dict[str, AlgorithmFactory] = {
     "boltzmann": lambda params: BoltzmannMachine(**params),
     "exact": lambda params: ExactMaxCut(**params),
     "hopfield": lambda params: HopfieldNetwork(**params),
     "local_search": lambda params: LocalSearch(**params),
-    "qaoa": lambda params: QAOAMaxCut(**params),
     "simulated_annealing": lambda params: SimulatedAnnealing(**params),
     "spiking_neural_network": lambda params: SpikingNeuralNetwork(**params),
 }
@@ -27,7 +25,6 @@ _CAPABILITIES: dict[str, frozenset[str]] = {
     "exact": frozenset({"cpu", "gpu"}),
     "hopfield": frozenset({"cpu"}),
     "local_search": frozenset({"cpu", "gpu"}),
-    "qaoa": frozenset({"quantum_simulator"}),
     "simulated_annealing": frozenset({"cpu", "gpu"}),
     "spiking_neural_network": frozenset({"cpu"}),
 }
@@ -59,15 +56,12 @@ def register_backend_implementation(
     _CAPABILITIES[algorithm_name] = _CAPABILITIES[algorithm_name] | {backend_name}
 
 
-register_backend_implementation("qaoa", "quantum", lambda params: IBMQAOAMaxCut(**params))
-
-
 def create_algorithm(
     name: str,
     params: dict[str, Any] | None = None,
     *,
     hardware: str | None = None,
-) -> Any:
+) -> Algorithm:
     try:
         default_factory = _ALGORITHMS[name]
     except KeyError as exc:

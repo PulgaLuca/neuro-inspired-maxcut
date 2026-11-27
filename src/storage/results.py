@@ -102,6 +102,9 @@ def append_result(experiment_dir: Path, result_data: dict):
         f.write(json.dumps(result_data, ensure_ascii=False) + "\n")
     csv_path = experiment_dir / "summary.csv"
     flat = {k: v for k, v in result_data.items() if not isinstance(v, (dict, list))}
+    metadata = result_data.get("metadata")
+    if isinstance(metadata, dict):
+        flat.update(_flatten_mapping(metadata, prefix="metadata"))
     physical_energy = result_data.get("physical_energy")
     if isinstance(physical_energy, dict):
         flat.update({
@@ -132,3 +135,50 @@ def append_result(experiment_dir: Path, result_data: dict):
 
     with csv_path.open("a", encoding="utf-8", newline="") as f:
         csv.DictWriter(f, fieldnames=fieldnames).writerow(flat)
+
+
+def _flatten_mapping(values: dict, *, prefix: str) -> dict[str, object]:
+    """Flatten nested metadata into stable CSV columns without losing values."""
+    flattened: dict[str, object] = {}
+    for key, value in values.items():
+        column = f"{prefix}_{key}"
+        if isinstance(value, dict):
+            flattened.update(_flatten_mapping(value, prefix=column))
+        elif isinstance(value, (list, tuple)):
+            flattened[column] = json.dumps(value, ensure_ascii=False, default=_json_value)
+        elif _is_csv_scalar(value):
+            flattened[column] = value
+        else:
+            flattened[column] = json.dumps(value, ensure_ascii=False, default=_json_value)
+    return flattened
+
+
+def _is_csv_scalar(value: object) -> bool:
+    """Return whether a value can be represented directly in a CSV cell."""
+    return value is None or isinstance(value, (str, int, float, bool))
+
+
+def _json_value(value: object) -> object:
+    """Convert common numerical metadata to JSON-compatible values."""
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, Path):
+        return str(value)
+    raise TypeError(f"Object is not JSON serializable: {type(value).__name__}")
+
+
+def save_aggregate_summaries(experiment_dir: Path, summaries: list[dict]) -> None:
+    """Persist aggregate metrics as CSV and JSON for notebooks and scripts."""
+    json_path = experiment_dir / "aggregates.json"
+    json_path.write_text(json.dumps(summaries, indent=2), encoding="utf-8")
+    csv_path = experiment_dir / "aggregates.csv"
+    if not summaries:
+        csv_path.write_text("", encoding="utf-8")
+        return
+    fieldnames = list(dict.fromkeys(key for row in summaries for key in row))
+    with csv_path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(summaries)

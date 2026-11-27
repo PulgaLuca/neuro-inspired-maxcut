@@ -100,7 +100,7 @@ class PhysicalEnergyMeter:
     @classmethod
     def start(cls, backend: str, params: dict | None = None) -> "PhysicalEnergyMeter":
         params = params or {}
-        if backend in {"cpu", "quantum_simulator"}:
+        if backend == "cpu":
             method = "linux_powercap_rapl_package_energy_counter"
             scope = "cpu_package"
             try:

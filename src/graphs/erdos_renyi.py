@@ -1,4 +1,9 @@
-"""Erdos-Renyi graph generators returning the domain MaxCutProblem."""
+"""
+ACTUALLY NOT USED.
+ONLY GSET ISTANCES WILL BE EVALUATED BECAUSE ERDOS RENYI GRAPHS ARE ALREADY CONTAINED IN GSET.
+
+Erdos-Renyi graph generators returning the domain MaxCutProblem.
+"""
 
 import networkx as nx
 import numpy as np

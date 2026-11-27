@@ -16,6 +16,7 @@ def validate_config(config: dict) -> List[str]:
 
     errors.extend(_validate_experiment_configuration(config.get("experiment", {})))
     errors.extend(_validate_execution_configuration(config.get("execution", {})))
+    errors.extend(_validate_benchmark_configuration(config.get("benchmark", {})))
     for section in ("graphs", "algorithms", "backends"):
         value = config.get(section)
         if not isinstance(value, list) or not value:
@@ -23,18 +24,6 @@ def validate_config(config: dict) -> List[str]:
     errors.extend(_validate_graphs_configuration(config.get("graphs", []), graph_sizes))
     errors.extend(_validate_algorithms_configuration(config.get("algorithms", [])))
     errors.extend(_validate_backends_configuration(config.get("backends", [])))
-
-    backend_names = {
-        backend.get("name") for backend in config.get("backends", [])
-        if isinstance(backend, dict)
-    }
-    for index, algorithm in enumerate(config.get("algorithms", [])):
-        if isinstance(algorithm, dict) and algorithm.get("name") == "qaoa":
-            if not backend_names.intersection({"quantum_simulator", "quantum"}):
-                errors.append(
-                    f"algorithms[{index}] requires 'quantum_simulator' or a configured "
-                    "'quantum' hardware backend."
-                )
 
     for graph_index, graph in enumerate(config.get("graphs", [])):
         if isinstance(graph, dict):
@@ -53,32 +42,6 @@ def validate_config(config: dict) -> List[str]:
                             f"Configured Exact with max_nodes={limit}, but "
                             f"'{graph.get('name')}' contains a superior size."
                         )
-            for algo_index, algo in enumerate(config.get("algorithms", [])):
-                if not isinstance(algo, dict) or algo.get("name") != "qaoa":
-                    continue
-                if "quantum_simulator" not in backend_names:
-                    continue
-                qaoa_params = algo.get("params", {})
-                if not isinstance(qaoa_params, dict):
-                    qaoa_params = {}
-                configured_limit = qaoa_params.get("max_nodes", 20)
-                limit = (
-                    configured_limit
-                    if isinstance(configured_limit, int)
-                    and not isinstance(configured_limit, bool)
-                    else 20
-                )
-                sizes = graph_sizes.get(graph_index, graph.get("sizes", []))
-                if isinstance(sizes, list) and any(
-                    isinstance(size, int) and not isinstance(size, bool)
-                    and size > limit
-                    for size in sizes
-                ):
-                    errors.append(
-                        f"algorithms[{algo_index}] state-vector simulation is "
-                        f"limited to max_nodes={limit}, but graph "
-                        f"'{graph.get('name')}' exceeds that limit."
-                    )
     return errors
 
 
@@ -104,10 +67,49 @@ def _validate_experiment_configuration(experiment: dict) -> List[str]:
 
 def _validate_execution_configuration(execution: dict) -> List[str]:
     errors: List[str] = []
-    
-    if not isinstance(execution, dict) or float(execution.get("time_limit_seconds", 60)) <= 0:
-        errors.append("'execution.time_limit_seconds' must be greater than 0.")
 
+    if not isinstance(execution, dict):
+        return ["'execution' must be a map."]
+    time_limit = execution.get("time_limit_seconds", 60)
+    if (
+        isinstance(time_limit, bool)
+        or not isinstance(time_limit, (int, float))
+        or not isfinite(time_limit)
+        or time_limit <= 0
+    ):
+        errors.append("'execution.time_limit_seconds' must be finite and > 0.")
+    if execution.get("budget_mode", "wall_clock") != "wall_clock":
+        errors.append("'execution.budget_mode' currently supports only 'wall_clock'.")
+
+    return errors
+
+
+def _validate_benchmark_configuration(benchmark: dict) -> List[str]:
+    """Validate optional per-instance best-known cuts and success targets."""
+    if not isinstance(benchmark, dict):
+        return ["'benchmark' must be a map."]
+    references = benchmark.get("references", {})
+    if not isinstance(references, dict):
+        return ["'benchmark.references' must be a map keyed by graph/instance id."]
+    errors = []
+    capture_progress = benchmark.get("capture_progress", False)
+    if not isinstance(capture_progress, bool):
+        errors.append("'benchmark.capture_progress' must be a boolean.")
+    for graph_id, reference in references.items():
+        prefix = f"benchmark.references[{graph_id!r}]"
+        if not isinstance(reference, dict):
+            errors.append(f"{prefix} must be a map.")
+            continue
+        for key in ("best_known_cut", "target_cut"):
+            value = reference.get(key)
+            if value is None:
+                continue
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not isfinite(value)
+            ):
+                errors.append(f"{prefix}.{key} must be a finite number.")
     return errors
 
 
@@ -276,18 +278,6 @@ def _validate_algorithms_configuration(algorithms: list) -> List[str]:
                     f"{prefix}.params.refractory_steps must be an integer >= 0."
                 )
 
-        if name == "qaoa":
-            for key, default in (
-                ("depth", 1),
-                ("optimizer_iterations", 80),
-                ("max_nodes", 20),
-                ("optimizer_restarts", 1),
-                ("shots", 1024),
-            ):
-                value = params.get(key, default)
-                if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-                    errors.append(f"{prefix}.params.{key} must be an integer >= 1.")
-
     return errors
 
 
@@ -316,17 +306,4 @@ def _validate_backends_configuration(backends: list) -> List[str]:
             errors.append(
                 f"backends[{i}].params.device_index must be a non-negative integer."
             )
-        if backend.get("name") == "quantum":
-            for key in ("backend_name", "channel", "instance", "token_env_var"):
-                value = params.get(key)
-                if value is not None and not isinstance(value, str):
-                    errors.append(f"{prefix}.params.{key} must be a string when set.")
-            if params.get("channel", "ibm_quantum_platform") not in {
-                "ibm_quantum_platform", "ibm_cloud", "ibm_quantum"
-            }:
-                errors.append(
-                    f"{prefix}.params.channel must be ibm_quantum_platform, "
-                    "ibm_cloud, or ibm_quantum."
-                )
-
     return errors

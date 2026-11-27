@@ -283,9 +283,8 @@ la combinazione è marcata non supportata e `run` persiste un errore; non c'è
 fallback CPU. Local Search GPU usa best-improvement invece del first-improvement
 CPU. Simulated Annealing GPU usa più catene indipendenti (`gpu_replicas`), mentre
 Exact enumera in batch (`gpu_batch_size`). Le strategie sono registrate nei
-metadati per rendere leggibili i confronti. Quantum e neuromorfico richiedono
-ancora provider dedicati per l'hardware reale; `quantum_simulator` è invece
-un backend classico separato per QAOA.
+metadati per rendere leggibili i confronti. Il backend neuromorfico resta
+indisponibile finché non viene configurato un provider hardware.
 
 ```yaml
 # GPU e provider hardware opzionali:
@@ -296,10 +295,6 @@ backends:
   - name: "neuromorphic"
     params:
       device: "nome_dispositivo"
-  - name: "quantum"
-    params:
-      provider: "nome_provider"
-      shots: 1000
 ```
 
 Le chiavi sotto `params` del backend sono esempi di possibili opzioni, non
@@ -307,64 +302,6 @@ opzioni implementate o validate dal progetto. Definire i nomi e i significati
 dei parametri quando si integra il relativo SDK o dispositivo. Analogamente,
 un backend elencato da solo non rende un algoritmo compatibile con esso:
 l'algoritmo deve implementare il percorso per quell'hardware.
-
-### QAOA: simulatore e provider quantistico
-
-`qaoa` supporta sia il backend `quantum_simulator` sia IBM Quantum Runtime. Il
-simulatore è CPU NumPy con vettore di stato di dimensione `2^n`, utile solo come
-riferimento per grafi piccoli. L'implementazione IBM invia circuiti QAOA a
-`SamplerV2` su un QPU reale; ogni esecuzione è stocastica e richiede accesso,
-quote e tempo di coda. `max_nodes` è un limite software per il grafo. La scelta
-del backend è esplicita: `quantum` non fa fallback al simulatore.
-
-```yaml
-algorithms:
-  - name: "qaoa"
-    params:
-      depth: 1
-      optimizer_iterations: 30
-      optimizer_restarts: 2
-      max_nodes: 16
-backends:
-  - name: "quantum_simulator"
-    params: {}
-```
-
-I risultati identificano `provider: numpy_statevector_simulator`,
-`device: CPU state-vector simulation` e `quantum_hardware_used: false`.
-Il contatore RAPL, se disponibile, misura il package CPU usato dal simulatore,
-non hardware quantistico.
-
-Per IBM installare `pip install -e ".[quantum]"`. L'autenticazione usa prima
-`IBM_QUANTUM_TOKEN`; se non impostata, legge `apikey` dal file locale ignorato
-da Git `src/apikey.json`. In alternativa si può indicare un file credenziali
-esterno con `IBM_QUANTUM_TOKEN_FILE`. Non mettere token in YAML. Il canale di
-default è `ibm_quantum_platform`; si può indicare un backend preciso oppure
-lasciare che il provider selezioni il meno occupato con il numero di qubit
-necessario:
-
-```yaml
-backends:
-  - name: "quantum"
-    params:
-      channel: "ibm_quantum_platform"
-      # backend_name: "ibm_backend_name"  # opzionale
-      # instance: "instance-id"            # opzionale
-```
-
-Il piano controlla SDK e token locali. Il collegamento, l'autorizzazione e la
-disponibilità del QPU vengono verificati al `run`; errori di autenticazione o
-di servizio diventano run fallite con diagnosi, senza sostituire il simulatore.
-I metadati riportano backend IBM, identificativi dei job, depth e shots; non
-includono token. I contatori energetici QPU non sono disponibili, quindi
-`physical_energy.joules` resta nullo.
-
-`configs/benchmark_qaoa_simulator.yaml` è l'esempio QAOA simulato e
-`configs/benchmark_qaoa_ibm.yaml` è l'esempio su QPU IBM.
-Per confrontare gli stessi grafi con euristiche CPU usare
-`configs/benchmark_qaoa_cpu.yaml`; sono configurazioni separate perché il
-framework pianifica il prodotto cartesiano tra algoritmi e backend e non deve
-associare QAOA al backend CPU o le euristiche al simulatore quantistico.
 
 ## Esempi di scenari
 
@@ -436,8 +373,6 @@ backends:
     params: {}
   - name: "neuromorphic"
     params: {}
-  - name: "quantum"
-    params: {}
 ```
 
 Per un confronto Hopfield/Local Search avviabile subito, usare
@@ -465,5 +400,5 @@ GPU legge il contatore energetico totale NVML della GPU NVIDIA selezionata da
 `pip install -e ".[energy]"`. Entrambi misurano il package/dispositivo intero
 durante il run, quindi includono attività concorrente e non attribuiscono
 l'energia al solo processo. Su Windows, senza contatore compatibile, GPU non
-NVIDIA e backend neuromorfico/quantum senza provider specifico, il risultato
+NVIDIA e backend neuromorfico senza provider specifico, il risultato
 indica `unavailable` e non usa stime.

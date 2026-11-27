@@ -1,0 +1,2569 @@
+\documentclass[a4paper,12pt]{article}
+
+\usepackage[italian]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{booktabs}
+
+\graphicspath{{./}{./Architecture All Access Neuromorphic Computing Part 1/}{./Neuromorphic Chips The future of AI computing/}}
+
+\geometry{
+    top=2.5cm,
+    bottom=2.5cm,
+    left=3cm,
+    right=3cm
+}
+
+\begin{document}
+
+\begin{titlepage}
+    \centering
+    {\Large\textsc{Alma Mater Studiorum - Università di Bologna}\par}
+    \vspace{0.3cm}
+    {\large Corso di Laurea in Ingegneria e Scienze Informatiche\par}
+    \vspace{1.5cm}
+    \rule{\textwidth}{0.6pt}
+    \vspace{1.2cm}
+    {\large\textsc{Ricerca Operativa}\par}
+    \vspace{2cm}
+    {\Huge\bfseries Max-Cut e computazione neuromorfica\par}
+    \vspace{0.8cm}
+    {\Large\itshape
+    Fondamenti teorici e valutazione sperimentale\\
+    di algoritmi per Max-Cut
+    \par}
+    \vspace{1.5cm}
+    \rule{0.65\textwidth}{0.4pt}
+    \vfill
+    \begin{flushleft}
+        \textbf{Studente}\\[0.2cm]
+        Luca Pulga\\
+        Matricola: \textit{0001091461}
+    \end{flushleft}
+    \vfill
+    {\large Anno accademico 2026/2027\par}
+    \vspace{0.5cm}
+    \rule{\textwidth}{0.6pt}
+
+\end{titlepage}
+
+\section{Introduzione}
+
+Il problema del Max-Cut costituisce un caso di studio utile per confrontare
+strategie di ottimizzazione molto diverse: algoritmi classici, modelli
+neurali ricorrenti, dinamiche stocastiche e reti a impulsi eseguite in
+software o su hardware neuromorfico. La domanda guida di questo lavoro è:
+\emph{come si confrontano i diversi paradigmi neuromorfici con gli
+algoritmi convenzionali per qualità della soluzione, convergenza, costo
+computazionale e scalabilità sul benchmark Gset?}
+
+La domanda richiede di separare proprietà spesso confuse nella divulgazione.
+Una rete ispirata al cervello non è automaticamente un sistema neuromorfico;
+una SNN simulata su CPU non misura i vantaggi energetici di un chip a eventi;
+e un basso costo per singolo spike non determina da solo l'energia totale
+per risolvere un'istanza. Analogamente, il parallelismo dell'hardware non
+implica una migliore qualità del taglio né una convergenza garantita.
+Questo rapporto definisce i modelli e le ipotesi e documenta inoltre l'implementazione, il protocollo di benchmark e lo stato dei run disponibili. I risultati sono interpretati solo nei limiti dei dati effettivamente raccolti.
+
+La trattazione combina la formulazione matematica del problema, i metodi
+di riferimento e i principi architetturali presentati nelle risorse video
+raccolte in \texttt{docs/videos\_notes.txt} \cite{video_neuromorphic}.
+Le affermazioni quantitative
+sull'efficienza dei dispositivi sono considerate dipendenti dal carico,
+dalla piattaforma e dal perimetro della misura, e non vengono assunte come
+garanzie generali.
+
+\section{Contesto: l'ottimizzazione combinatoria}
+
+L'ottimizzazione combinatoria è una branca della matematica applicata e dell'informatica che studia problemi in cui è necessario individuare la migliore soluzione tra un insieme finito, o comunque discreto, di soluzioni ammissibili. Questi problemi si incontrano in numerosi ambiti, tra cui la progettazione di reti, la pianificazione dei trasporti,
+l'allocazione delle risorse, la logistica e il machine learning.
+
+In termini generali, un problema di ottimizzazione può essere descritto attraverso tre elementi fondamentali:
+\begin{itemize}
+    \item \textbf{Variabili decisionali}: rappresentano le scelte da effettuare per costruire una soluzione;
+    \item \textbf{Vincoli}: definiscono quali soluzioni sono ammissibili;
+    \item \textbf{Funzione obiettivo}: assegna un valore a ciascuna soluzione ammissibile e permette di individuare quella migliore.
+\end{itemize}
+
+A seconda del problema, l'obiettivo può essere la massimizzazione di una quantità, come il profitto o il numero di connessioni soddisfatte, oppure la minimizzazione di una quantità, come il costo o il consumo energetico.
+
+\begin{itemize}
+    \item \textbf{Variabili continue}: nei problemi di ottimizzazione continua, le variabili possono assumere valori reali;
+    \item \textbf{Variabili discrete}: nei problemi di ottimizzazione discreta le variabili assumono valori appartenenti a un insieme discreto.
+\end{itemize}
+
+L'ottimizzazione combinatoria rientra in quest'ultima categoria e si concentra sulla struttura combinatoria delle soluzioni.
+
+Un'ulteriore distinzione riguarda la natura dei problemi:
+\begin{itemize}
+    \item \textbf{Problemi decisionali}: richiedono una risposta affermativa o negativa, ad esempio stabilire se esiste una soluzione con valore almeno pari a una soglia prefissata;
+    \item \textbf{Problemi di ottimizzazione}: richiedono di trovare una soluzione ammissibile che massimizzi o minimizzi una funzione obiettivo.
+\end{itemize}
+
+Queste due formulazioni sono strettamente collegate, in quanto, spesso, un problema di ottimizzazione può essere trasformato in un problema decisionale introducendo una soglia sul valore della soluzione.
+
+\newpage
+
+\section{Definizione formale del problema Max-Cut}
+
+Il problema \textit{Maximum Cut}, comunemente abbreviato in Max-Cut, è un problema di ottimizzazione combinatoria su grafi, il cui obiettivo consiste nel suddividere l'insieme dei vertici in due sottoinsiemi disgiunti, massimizzando il numero o il peso complessivo degli archi che collegano vertici appartenenti a sottoinsiemi differenti.
+
+Sia dato un grafo non orientato
+\[G=(V,E)\]
+dove $V$ rappresenta l'insieme dei vertici ed $E$ l'insieme degli archi. Indicando con $n=|V|$ il numero di vertici, un taglio (\textit{cut}) è definito mediante una partizione di $V$ in due sottoinsiemi disgiunti $S$ e $V\setminus S$, tali che
+\[
+S\cup(V\setminus S)=V,
+\qquad
+S\cap(V\setminus S)=\varnothing.
+\]
+
+L'insieme degli archi che attraversano il taglio è definito come
+\[
+\delta(S)=
+\left\{
+\{i,j\}\in E:
+i\in S,\ j\in V\setminus S
+\right\}.
+\]
+
+Nella formulazione generale del problema, il valore di un taglio è determinato dal numero di archi che attraversano la partizione. La funzione obiettivo può quindi essere espressa come
+\[{\max_{S\subseteq V} |\delta(S)|}\]
+dove $|\delta(S)|$ indica la cardinalità dell'insieme degli archi tagliati.
+
+Questa formulazione corrisponde al caso di un grafo non pesato, nel quale ogni arco contribuisce in maniera identica al valore del taglio. Il problema consiste, pertanto, nell'individuare una partizione dei vertici che massimizzi il numero di archi aventi gli estremi in sottoinsiemi differenti.
+
+Una formulazione più generale del problema considera invece grafi non orientati e pesati, nei quali a ciascun arco è associato un peso che ne rappresenta l'importanza relativa. In questo caso, l'obiettivo non è più massimizzare necessariamente il numero degli archi tagliati, bensì la somma dei rispettivi pesi.
+
+\subsection{Formulazione del Max-Cut pesato}
+
+Nel presente elaborato si prende in considerazione la variante pesata del problema Max-Cut. Si considera pertanto un grafo non orientato e pesato
+\[G=(V,E,W)\]
+dove $W$ rappresenta l'insieme dei pesi associati agli archi. A ciascun arco $\{i,j\}\in E$ è associato un peso non negativo $w_{ij}\geq 0$.
+
+Dato un sottoinsieme $S\subseteq V$, il valore del taglio è definito come la somma dei pesi degli archi che attraversano la partizione:
+\[
+C(S)=\sum_{\{i,j\}\in\delta(S)} w_{ij}.
+\]
+
+La funzione obiettivo del Max-Cut pesato è quindi
+\[{\max_{S\subseteq V}
+\sum_{\{i,j\}\in\delta(S)} w_{ij}}\]
+
+Tale formulazione permette di attribuire un'importanza differente a ciascun arco, facendo sì che il contributo di ogni collegamento alla funzione obiettivo dipenda dal suo peso. La soluzione ottima identifica quindi la partizione dei vertici che massimizza il peso complessivo degli archi che attraversano il taglio.
+
+\subsection{Formulazione mediante variabili binarie}
+
+Per rappresentare il problema in una forma utilizzabile dagli algoritmi di ottimizzazione, si associa a ciascun vertice $i\in V$ una variabile binaria
+\[
+x_i\in\{0,1\}.
+\]
+
+Il valore $x_i=0$ indica l'appartenenza del vertice al primo sottoinsieme, mentre $x_i=1$ ne indica l'appartenenza al secondo. Due vertici $i$ e $j$ appartengono quindi a sottoinsiemi differenti se e solo se $x_i\neq x_j$.
+
+La condizione è espressa dal termine
+\[
+|x_i-x_j|=
+\begin{cases}
+1, & \text{se } x_i\neq x_j,\\
+0, & \text{se } x_i=x_j.
+\end{cases}
+\]
+
+Nella formulazione generale non pesata, il problema può essere espresso mediante la seguente funzione obiettivo:
+\[{\max_{x\in\{0,1\}^{n}}
+\sum_{\{i,j\}\in E}|x_i-x_j|}\]
+
+Nel caso pesato, considerato in questo elaborato, ciascun termine viene moltiplicato per il peso dell'arco corrispondente. La formulazione matematica diventa pertanto
+\[{\max_{x\in\{0,1\}^{n}}
+\sum_{\{i,j\}\in E}w_{ij}|x_i-x_j|}\]
+
+dove $x=(x_1,\ldots,x_n)$ è il vettore delle variabili decisionali.
+
+La funzione obiettivo assegna a ciascun arco il proprio peso quando i suoi estremi appartengono a sottoinsiemi differenti, mentre assegna un contributo nullo quando i due vertici appartengono allo stesso sottoinsieme. Il problema consiste dunque nel determinare l'assegnazione delle variabili binarie che massimizza la somma dei pesi degli archi tagliati.
+
+Riassumendo dunque:
+\begin{itemize}
+    \item la formulazione non pesata massimizza il numero di archi che attraversano il taglio;
+    \item la variante pesata massimizza la somma dei loro pesi.
+\end{itemize}
+
+Quest'ultima costituisce il modello di riferimento adottato nel presente elaborato.
+
+
+\subsection{Rappresentazione del grafo mediante matrice di adiacenza}
+
+Per l'implementazione computazionale, il grafo può essere rappresentato mediante una matrice di adiacenza pesata $A \in \mathbb{R}^{n \times n}$, definita da
+\[
+A_{ij} =
+\begin{cases}
+w_{ij}, & \text{se } \{i,j\} \in E,\\
+0, & \text{altrimenti}.
+\end{cases}
+\]
+
+Poiché il grafo è non orientato, la matrice è simmetrica, ossia
+\[A_{ij} = A_{ji}.\]
+Nel caso di grafi semplici senza cappi, gli elementi diagonali sono nulli:
+\[A_{ii} = 0 \qquad \forall i \in V.\]
+
+La matrice permette di codificare in una struttura dati numerica tutte le informazioni relative ai collegamenti tra i vertici. Gli elementi non nulli identificano gli archi presenti e ne specificano il peso, mentre gli elementi nulli indicano l'assenza di un collegamento.
+
+Ad esempio, si consideri il grafo pesato con insieme dei vertici
+\[V = \{1,2,3,4\}\]
+e insieme degli archi
+\[
+E =
+\left\{
+\{1,2\},
+\{1,3\},
+\{2,3\},
+\{2,4\},
+\{3,4\}
+\right\},
+\]
+con pesi rispettivamente pari a $2$, $1$, $3$, $4$ e $2$. La matrice di adiacenza associata è
+\[
+A =
+\begin{pmatrix}
+0 & 2 & 1 & 0\\
+2 & 0 & 3 & 4\\
+1 & 3 & 0 & 2\\
+0 & 4 & 2 & 0
+\end{pmatrix}.
+\]
+
+La matrice evidenzia la simmetria del grafo e consente di ricavare direttamente i pesi degli archi. In particolare, $A_{24} = 4$ indica la presenza dell'arco tra i vertici $2$ e $4$ con peso pari a $4$, mentre $A_{14} = 0$ indica che tra i vertici $1$ e $4$ non esiste alcun arco.
+
+È importante osservare che, per un grafo non orientato, ogni arco compare due volte nella matrice, una per ciascuna combinazione degli indici. Di conseguenza, se si utilizza l'intera matrice di adiacenza nella funzione obiettivo, è necessario introdurre un fattore $1/2$ per evitare di contare ogni arco due volte. La formulazione equivalente è
+\[
+\boxed{
+\max_{x \in \{0,1\}^n}
+\frac{1}{2}
+\sum_{i=1}^{n}
+\sum_{j=1}^{n}
+A_{ij}|x_i-x_j|
+}
+\]
+
+Questa espressione è equivalente alla formulazione basata sull'insieme degli archi, purché $A$ sia la matrice di adiacenza simmetrica del grafo non orientato.
+
+\subsection{Classificazione computazionale e complessità}
+
+Per comprendere la difficoltà del Max-Cut, è utile introdurre alcune
+classi fondamentali della teoria della complessità computazionale.
+
+La classe $\mathrm{P}$ comprende i problemi decisionali che possono
+essere risolti in tempo polinomiale rispetto alla dimensione
+dell'input. La classe $\mathrm{NP}$ comprende invece i problemi
+decisionali per i quali una soluzione proposta può essere verificata
+in tempo polinomiale.
+
+Un problema si dice \textit{NP-hard} se è almeno difficile quanto
+tutti i problemi appartenenti a $\mathrm{NP}$, nel senso che ogni
+problema in $\mathrm{NP}$ può essere ridotto ad esso mediante una
+riduzione polinomiale. Un problema decisionale è \textit{NP-complete}
+se appartiene a $\mathrm{NP}$ ed è anche NP-hard.
+
+Per il Max-Cut è necessario distinguere la versione di ottimizzazione
+dalla corrispondente versione decisionale. Quest'ultima può essere
+formulata come segue:
+
+\begin{quote}
+Dato un grafo $G=(V,E)$ e un intero $K$, esiste una partizione dei
+vertici tale che almeno $K$ archi attraversino il taglio?
+\end{quote}
+
+Questa versione decisionale appartiene a $\mathrm{NP}$, poiché,
+fornita una partizione dei vertici, è possibile contare in tempo
+polinomiale gli archi che attraversano il taglio e verificare se
+il loro numero è almeno $K$.
+
+Inoltre, il Max-Cut decisionale è NP-completo per grafi generali.
+La NP-difficoltà può essere dimostrata mediante una riduzione
+polinomiale da un problema noto come NP-completo, ad esempio
+\textit{NAE-3SAT} (Not-All-Equal 3-SAT), utilizzando una costruzione
+che preservi la risposta all'istanza decisionale. Di conseguenza,
+la versione di ottimizzazione del Max-Cut è NP-hard.
+
+Questa classificazione non implica che ogni istanza del problema
+sia difficile da risolvere. Significa, piuttosto, che non è noto
+un algoritmo capace di risolvere tutte le istanze generali in
+tempo polinomiale e che, se $\mathrm{P}\neq\mathrm{NP}$, un simile
+algoritmo non esiste.
+
+È inoltre importante precisare che il Max-Cut non è intrattabile
+in ogni sua variante: alcune classi particolari di grafi ammettono
+algoritmi più efficienti. La difficoltà computazionale descritta
+riguarda la formulazione generale del problema.
+
+\section{Generazione delle istanze del problema Max-Cut}
+
+La valutazione degli algoritmi di ottimizzazione richiede la
+disponibilità di istanze di test che consentano di analizzare
+il comportamento dei diversi metodi al variare delle
+caratteristiche e delle dimensioni del problema.
+
+Nel caso del Max-Cut, un'istanza è rappresentata da un grafo
+non orientato, eventualmente pesato, sul quale viene applicata
+la funzione obiettivo definita nelle sezioni precedenti.
+Le istanze possono essere ottenute mediante benchmark
+predefiniti oppure attraverso modelli di generazione casuale.
+
+Nel presente lavoro si considerano due possibili sorgenti
+di grafi: le istanze appartenenti alla raccolta GSET e i
+grafi generati mediante il modello di Erd\H{o}s--R\'enyi.
+Le due modalità consentono di studiare il comportamento
+degli algoritmi su problemi con caratteristiche differenti.
+
+\subsection{Istanze di benchmark GSET}
+
+GSET è una raccolta di istanze utilizzate come benchmark
+per la valutazione di algoritmi dedicati al problema Max-Cut.
+A differenza di un generatore casuale, una raccolta di
+benchmark mette a disposizione grafi specifici, che possono
+essere utilizzati per confrontare i risultati ottenuti
+da differenti metodi di risoluzione.
+
+Il confronto tra algoritmi richiede di registrare per ogni
+istanza il numero di vertici, il numero di archi, la densità,
+la distribuzione dei pesi e il valore di riferimento adottato.
+I valori best-known pubblicati sono utili per calcolare uno
+scarto relativo, ma non costituiscono necessariamente una
+certificazione dell'ottimo globale. Le istanze presenti nella
+raccolta Gset sono quindi benchmark di riferimento, non una
+classe uniforme: struttura e dimensione possono influenzare
+in modo diverso le famiglie di algoritmi \cite{gset}.
+
+Nel progetto, le istanze selezionate vengono caricate e
+convertite nella rappresentazione dati richiesta
+dall'implementazione del Max-Cut. Le modalità effettive
+di caricamento e conversione dipendono dal formato dei
+file e dalle interfacce previste dal codice.
+
+\subsection{Generazione casuale mediante il modello
+di Erd\H{o}s--R\'enyi}
+
+Un approccio alternativo alla generazione di istanze
+per il problema del Max-Cut consiste nell'utilizzare
+il modello probabilistico di Erd\H{o}s--R\'enyi,
+indicato con $G(n,p)$. Questo modello consente di
+generare grafi casuali specificando il numero di
+vertici $n$ e la probabilit\`a $p\in[0,1]$ che
+ciascuna coppia di vertici distinti sia collegata
+da un arco.
+
+Pi\`u precisamente, $G(n,p)$ descrive un modello
+di generazione di grafi semplici non orientati:
+non sono ammessi cappi, ossia archi che collegano
+un vertice a se stesso, n\'e archi multipli tra
+la stessa coppia di vertici. La presenza di ogni
+arco viene determinata indipendentemente da quella
+di tutti gli altri archi, mantenendo costante la
+probabilit\`a $p$.
+
+\subsubsection{Procedura di generazione}
+
+La costruzione di un grafo secondo il modello
+$G(n,p)$ si articola nei seguenti passaggi:
+
+\begin{enumerate}
+    \item Si creano $n$ vertici, identificati dagli
+    indici $1,\ldots,n$.
+
+    \item Si considerano tutte le coppie non ordinate
+    di vertici distinti $(i,j)$, con
+    \[
+        1\leq i<j\leq n.
+    \]
+    Questa condizione permette di esaminare ogni
+    coppia una sola volta, evitando di contare
+    separatamente $(i,j)$ e $(j,i)$.
+
+    \item Per ciascuna coppia si effettua una prova
+    casuale con due possibili esiti:
+    \begin{itemize}
+        \item con probabilit\`a $p$, si inserisce
+        un arco tra i due vertici;
+        \item con probabilit\`a $1-p$, non si
+        inserisce alcun arco.
+    \end{itemize}
+
+    \item Si ripete la procedura per tutte le coppie,
+    fino a ottenere la struttura definitiva del grafo.
+\end{enumerate}
+
+Ogni decisione pu\`o essere interpretata come una
+prova di Bernoulli, ovvero, l'inserimento dell'arco
+rappresenta un successo, mentre la sua assenza
+rappresenta un insuccesso. Le prove sono
+indipendenti, quindi l'esito relativo a una coppia
+non modifica la probabilit\`a di inserimento
+dell'arco relativo a un'altra coppia.
+
+Poich\'e le decisioni sono casuali, ripetendo la
+procedura con gli stessi valori di $n$ e $p$
+si possono ottenere grafi differenti. Il modello
+$G(n,p)$ non individua pertanto un singolo grafo,
+ma \textbf{una famiglia di grafi possibili}, associando
+a ciascuno una determinata probabilit\`a di
+generazione.
+
+\subsubsection{Numero di archi possibili}
+
+Per comprendere il funzionamento del modello, occorre determinare innanzitutto il numero massimo di archi che possono essere presenti.
+
+In un grafo non orientato con $n$ vertici, ogni arco corrisponde a una coppia non ordinata di vertici distinti. Il numero massimo di archi possibili \`e quindi
+\[
+    M=\binom{n}{2}
+    =\frac{n!}{2!(n-2)!}
+    =\frac{n(n-1)}{2}.
+\]
+
+Il fattore $2!$ compare perch\'e ogni coppia sarebbe
+contata due volte considerando separatamente
+i due ordinamenti dei suoi vertici. Non vengono
+inoltre considerate coppie formate dallo stesso
+vertice, poich\'e il modello non ammette self-loops.
+
+Ad esempio, per $n=5$ si ottiene
+\[
+    M=\binom{5}{2}
+    =\frac{5\cdot4}{2}=10.
+\]
+
+Esistono dunque dieci possibili archi. Ciascuno
+pu\`o essere presente oppure assente, per cui
+il numero complessivo di grafi semplici non
+orientati distinti su questi cinque vertici
+etichettati \`e
+\[
+    2^M=2^{10}=1024.
+\]
+
+In generale, il numero totale di grafi possibili
+su $n$ vertici etichettati \`e
+\[
+    2^{\binom{n}{2}}.
+\]
+La crescita esponenziale di questo numero mostra
+come, anche per valori moderati di $n$, lo spazio
+delle possibili strutture possa diventare molto
+grande.
+
+\subsubsection{Probabilit\`a di generare uno specifico grafo}
+
+Il modello $G(n,p)$ non definisce soltanto l'insieme
+dei grafi possibili, ma anche \textbf{una distribuzione
+di probabilit\`a} su tale insieme.
+
+Sia $G=(V,E)$ uno specifico grafo con $n$ vertici
+e $m=|E|$ archi. Per ottenere esattamente questa
+configurazione, il processo di generazione deve
+inserire tutti i suoi $m$ archi e lasciare assenti
+tutti i restanti $M-m$ archi possibili.
+
+Poich\'e le decisioni sono indipendenti, la
+probabilit\`a di ottenere proprio $G$ si calcola
+moltiplicando le probabilit\`a dei singoli eventi:
+\[
+    {
+        \mathbb{P}(G)
+        =p^m(1-p)^{M-m}
+    }.
+\]
+
+Il significato dei due fattori \`e il seguente:
+\begin{itemize}
+    \item $p^m$ rappresenta la probabilit\`a che
+    siano presenti tutti i $m$ archi desiderati;
+    \item $(1-p)^{M-m}$ rappresenta la probabilit\`a
+    che siano assenti tutti gli altri archi.
+\end{itemize}
+
+La formula dipende esclusivamente dal numero di
+archi presenti e assenti. 
+Di conseguenza, due grafi distinti
+con lo stesso numero di archi hanno la stessa
+probabilit\`a di essere generati.
+
+Questa propriet\`a chiarisce perch\'e il parametro
+$p$ non determina la struttura precisa del grafo, ma
+regola il modo in cui la probabilit\`a viene
+distribuita tra le diverse configurazioni possibilmente esistenti.
+
+\paragraph{Esempio: 5 vertici e probabilit\`a
+di collegamento $p=0.2$}
+
+Consideriamo il modello $G(5,0.2)$. In questo
+caso, il numero massimo di archi \`e $M=10$ e
+la probabilit\`a di ottenere uno specifico grafo
+con $m$ archi \`e
+\[
+    \mathbb{P}(G)=0.2^m\,0.8^{10-m}.
+\]
+
+Alcune configurazioni possibili sono:
+\begin{itemize}
+    \item \textbf{Grafo vuoto, $m=0$.} Tutti i dieci
+    archi devono essere assenti. Poich\'e esiste
+    una sola configurazione di questo tipo,
+    la probabilit\`a di generarla \`e
+\[
+    \mathbb{P}(|E|=0)
+    = \binom{10}{0} 0.2^0\,0.8^{10}
+    = 0.8^{10}.
+\]
+
+\item \textbf{Grafo con due archi, $m=2$.}
+Per una specifica disposizione dei due archi,
+la probabilit\`a \`e
+\[
+    \mathbb{P}(G)=0.2^2\,0.8^8.
+\]
+Poich\'e esistono $\binom{10}{2}=45$
+configurazioni distinte con due archi, la
+probabilit\`a di generare un grafo qualsiasi
+con due archi \`e
+\[
+    \mathbb{P}(|E|=2)
+    = \binom{10}{2} 0.2^2\,0.8^8.
+\]
+
+\item \textbf{Grafo completo, $m=10$.}
+Tutte le coppie devono essere collegate e
+la probabilit\`a di ottenere questa specifica
+configurazione \`e
+\[
+    \mathbb{P}(|E|=10)
+    = \binom{10}{10} 0.2^{10}\,0.8^0
+    = 0.2^{10}.
+\]
+
+\end{itemize}
+
+\subsubsection{Distribuzione binomiale del numero di archi.}
+
+La distinzione tra una specifica configurazione
+e l'insieme di tutte le configurazioni con $m$
+archi costituisce il passaggio fondamentale.
+
+Infatti, esiste pi\`u di un modo per costruire
+un grafo con esattamente $m$ archi. Se gli archi
+possibili sono $M$, occorre scegliere quali $m$
+di essi saranno presenti. Il numero di scelte
+distinte \`e dato dal coefficiente binomiale
+\[
+    \binom{M}{m}
+    =\frac{M!}{m!(M-m)!}.
+\]
+
+Poich\'e ciascuna di queste configurazioni ha
+probabilit\`a $p^m(1-p)^{M-m}$, la probabilit\`a
+di generare un grafo con esattamente $m$ archi
+si ottiene sommando le probabilit\`a di tutte
+le configurazioni corrispondenti:
+\[
+    {
+        \mathbb{P}(|E|=m)
+        =\binom{M}{m}p^m(1-p)^{M-m}
+    }.
+\]
+
+Questa \`e la funzione di probabilit\`a di una
+variabile casuale binomiale. Il coefficiente
+$\binom{M}{m}$ conta le diverse configurazioni
+possibili, mentre i fattori $p^m$ e
+$(1-p)^{M-m}$ esprimono la probabilit\`a di
+ciascuna configurazione.
+
+
+Con un ulteriore esempio, possiamo considerare un grafo con quattro vertici. In tal caso, il numero di archi possibili
+\`e
+\[
+    M=\binom{4}{2}=6.
+\]
+Per ottenere una configurazione con esattamente
+due archi, occorre scegliere due archi tra i sei
+disponibili. Il numero di configurazioni distinte
+\`e quindi
+\[
+    \binom{6}{2}
+    =\frac{6!}{2!\,4!}=15.
+\]
+
+Ogni configurazione con due archi ha probabilit\`a
+$p^2(1-p)^4$. Sommando le probabilit\`a delle
+quindici configurazioni si ottiene
+\[
+    \mathbb{P}(|E|=2)
+    =\binom{6}{2}p^2(1-p)^4.
+\]
+
+Pi\`u in generale, indicando con $X_{ij}$ la
+variabile casuale che descrive la presenza
+dell'arco tra i vertici $i$ e $j$, si ha
+\[
+    X_{ij}=
+    \begin{cases}
+        1 & \text{con probabilit\`a }p,\\
+        0 & \text{con probabilit\`a }1-p.
+    \end{cases}
+\]
+Il numero totale di archi \`e la somma delle
+variabili associate a tutte le coppie:
+\[
+    |E|=\sum_{1\leq i<j\leq n}X_{ij}.
+\]
+
+Poich\'e le $M$ variabili sono indipendenti e
+hanno la stessa probabilit\`a di successo,
+il numero di archi segue una distribuzione
+binomiale:
+\[
+    {
+        |E|\sim\operatorname{Binomiale}(M,p)
+    }.
+\]
+
+Il valore atteso e la varianza sono rispettivamente
+\[
+    {
+        \mathbb{E}[|E|]=Mp
+        =p\frac{n(n-1)}{2}
+    }
+\]
+e
+\[
+    {
+        \operatorname{Var}(|E|)
+        =Mp(1-p)
+        =\frac{n(n-1)}{2}p(1-p)
+    }.
+\]
+
+Il valore atteso rappresenta il numero medio di
+archi osservato su molte generazioni indipendenti
+del grafo. Non implica che ogni realizzazione
+contenga esattamente tale numero di archi.
+La varianza, invece, misura la dispersione del
+numero di archi attorno al valore atteso.
+
+Nel caso $n=5$ e $p=0.2$, si ottiene
+\[
+    \mathbb{E}[|E|]=10\cdot0.2=2,
+\]
+\[
+    \operatorname{Var}(|E|)
+    =10\cdot0.2\cdot0.8=1.6.
+\]
+
+Il numero atteso di archi \`e dunque due, ma
+possono verificarsi realizzazioni con zero,
+uno, tre o pi\`u archi. In particolare, il valore
+atteso non identifica la struttura di un grafo:
+descrive una propriet\`a della distribuzione
+di probabilit\`a che governa le generazioni.
+
+\subsubsection{Distribuzione dei gradi dei vertici}
+
+Oltre al numero complessivo di archi, \`e utile
+studiare come i collegamenti siano distribuiti
+tra i vertici.
+
+Il grado di un vertice $v$, indicato con $d(v)$,
+\`e il numero di archi incidenti a esso. Poich\'e
+non sono ammessi cappi, ciascun vertice pu\`o
+essere collegato agli altri $n-1$ vertici.
+
+Per determinare il grado di un vertice fissato,
+si considerano quindi $n-1$ prove indipendenti,
+ciascuna con probabilit\`a $p$ di produrre un arco.
+Di conseguenza,
+\[
+    {
+        d(v)\sim\operatorname{Binomiale}(n-1,p)
+    }.
+\]
+
+La probabilit\`a che un vertice abbia esattamente
+$k$ vicini \`e
+\[
+    \mathbb{P}(d(v)=k)
+    =\binom{n-1}{k}p^k(1-p)^{n-1-k},
+\]
+per $k=0,\ldots,n-1$.
+
+Il grado medio teorico di ciascun vertice \`e
+\[
+    {
+        \mathbb{E}[d(v)]=(n-1)p
+    }
+\]
+mentre la sua varianza \`e
+\[
+    {
+        \operatorname{Var}(d(v))
+        =(n-1)p(1-p)
+    }.
+\]
+
+Per $n=5$ e $p=0.2$, ogni vertice pu\`o avere
+un grado compreso tra zero e quattro, e il
+grado atteso \`e
+\[
+    \mathbb{E}[d(v)]=4\cdot0.2=0.8.
+\]
+
+Il valore $0.8$ non rappresenta il grado effettivo
+di un singolo vertice, poich\'e il grado assume
+valori interi. Rappresenta invece la media teorica
+del grado di un vertice fissato, considerando
+molte realizzazioni del modello.
+
+Occorre inoltre distinguere l'indipendenza degli
+archi da quella dei gradi: le variabili che
+descrivono archi distinti sono indipendenti,
+ma i gradi di due vertici condividono la variabile
+relativa all'eventuale arco che li collega.
+I gradi non sono quindi, in generale, indipendenti.
+
+\subsubsection{Densit\`a del grafo e ruolo di $p$}
+
+Per un grafo semplice non orientato con $n\geq2$
+vertici, la densit\`a \`e definita come il rapporto
+tra il numero di archi presenti e il numero
+massimo di archi possibili:
+\[
+    \rho(G)=\frac{|E|}{\binom{n}{2}}.
+\]
+
+Nel modello $G(n,p)$, il valore atteso della
+densit\`a coincide con $p$:
+\[
+    \mathbb{E}[\rho(G)]
+    =\frac{\mathbb{E}[|E|]}{\binom{n}{2}}
+    =p.
+\]
+
+Il parametro $p$ rappresenta quindi la densit\`a
+attesa, non necessariamente quella osservata
+in ogni singola realizzazione.
+
+Quando $p$ \`e piccolo, gli archi sono relativamente
+rari e il grafo tende a essere sparso. Quando
+$p$ aumenta, cresce il numero atteso di archi
+e aumenta anche il grado medio dei vertici.
+Per $p=0$ si ottiene sempre il grafo vuoto,
+mentre per $p=1$ si ottiene sempre il grafo
+completo.
+
+La densit\`a, tuttavia, non descrive da sola
+tutte le propriet\`a strutturali del grafo.
+Due grafi con lo stesso numero di archi possono
+avere disposizioni dei collegamenti molto diverse
+e, di conseguenza, differenti componenti connesse.
+
+\subsubsection{Componenti connesse e struttura del grafo}
+
+Un cammino tra due vertici \`e una successione
+di vertici consecutivi collegati da archi.
+Un grafo si dice connesso se esiste un cammino
+tra ogni coppia di vertici.
+
+Una componente connessa \`e un insieme massimale
+di vertici tale che ogni coppia di vertici
+dell'insieme sia collegata da un cammino.
+La massimalit\`a implica che non sia possibile
+aggiungere alla componente un altro vertice
+del grafo mantenendo questa propriet\`a.
+
+Se il grafo contiene pi\`u componenti connesse,
+non esiste alcun cammino che colleghi vertici
+appartenenti a componenti differenti. Un vertice
+isolato, ossia privo di archi incidenti, costituisce
+una componente connessa formata da un solo vertice.
+
+La struttura delle componenti connesse evolve
+al crescere di $p$. Per interpretare
+correttamente questo fenomeno, \`e utile
+considerare il grado medio atteso
+\[
+    {
+        \mathbb{E}[d(v)]=(n-1)p
+    }.
+\]
+
+Indichiamo tale quantit\`a con $c$, ossia
+\[
+    c=(n-1)p.
+\]
+Quando $n$ \`e grande, si pu\`o anche scrivere
+approssimativamente $c\approx np$.
+
+Il grado medio fornisce un'indicazione del numero
+di collegamenti che ci si aspetta per ciascun
+vertice. Non determina da solo la struttura
+completa del grafo, ma consente di individuare
+alcune soglie fondamentali per l'evoluzione
+delle componenti.
+
+\begin{itemize}
+    \item \textbf{regime molto sparso.}
+    Quando $p$ \`e molto piccolo, la maggior parte
+    dei vertici ha pochi vicini e il grafo presenta
+    tipicamente molte componenti di dimensioni
+    ridotte, oltre a possibili vertici isolati.
+
+    \item \textbf{comparsa della componente gigante.}
+    Quando $p$ cresce fino all'ordine di $1/n$,
+    il numero medio di vicini diventa dell'ordine
+    dell'unit\`a. In prossimit\`a di questa scala
+    si verifica una transizione strutturale:
+    per $p\approx 1/n$, corrispondente a un grado
+    medio prossimo a uno, inizia a emergere una
+    componente connessa di dimensione macroscopica.
+
+    \item \textbf{regime supercritico.}
+    Se $p=c/n$, con $c>1$ costante, e $n$ cresce,
+    esiste con alta probabilit\`a una componente
+    gigante contenente una frazione positiva
+    dei vertici. Le altre componenti hanno,
+    con alta probabilit\`a, dimensioni molto
+    inferiori a quella della componente gigante.
+
+    \item \textbf{ccomparsa dei vertici isolati.}
+    Aumentando ulteriormente $p$, diminuisce
+    la probabilit\`a che un vertice sia privo
+    di collegamenti. Per un vertice fissato,
+    tale probabilit\`a \`e
+    \[
+        \mathbb{P}(d(v)=0)=(1-p)^{n-1}.
+    \]
+    La scomparsa di tutti i vertici isolati
+    si verifica, in senso asintotico, quando
+    $p$ raggiunge la scala $\log(n)/n$.
+
+    \item \textbf{connessione dell'intero grafo.}
+    Per probabilit\`a di collegamento sufficientemente
+    elevate, il grafo diventa connesso con alta
+    probabilit\`a. La soglia asintotica della
+    connessione \`e
+    \[
+        p\approx\frac{\log n}{n}.
+    \]
+\end{itemize}
+
+\subsubsection{Riproducibilit\`a degli esperimenti.}
+
+Poich\'e la generazione dipende da decisioni
+casuali, due esecuzioni con gli stessi parametri
+$n$ e $p$ possono produrre grafi differenti.
+Per rendere riproducibili gli esperimenti
+computazionali, \`e possibile fissare un seme
+del generatore di numeri casuali, detto
+\textit{random seed}.
+
+Mantenendo invariati il seme, i parametri di esecuzione degli esperimenti, le implementazioni e le condizioni di esecuzione, \`e possibile riprodurre la medesima
+istanza. Il seme generato, non va a modificare la distribuzione teorica del modello, ma rende ripetibile la
+sequenza pseudo-casuale utilizzata per realizzare
+le decisioni.
+
+Questo è un passaggio importante in quanto ci permette di confrontare gli algoritmi applicati al problema Max-Cut.
+\`E inoltre opportuno generare pi\`u istanze per
+ciascuna combinazione di parametri e valutare
+le prestazioni medie, poich\'e un singolo grafo
+potrebbe non essere rappresentativo della
+distribuzione considerata.
+
+\subsubsection{Applicazione al problema del Max-Cut.}
+
+Nel contesto del problema del Max-Cut, il modello
+$G(n,p)$ consente di generare istanze variando
+sistematicamente il numero di vertici e la
+probabilit\`a di collegamento. Si possono cos\`i
+studiare gli effetti della dimensione e della
+densit\`a del grafo sulle prestazioni degli
+algoritmi di ottimizzazione.
+
+La distribuzione del numero di archi, dei gradi
+e delle componenti connesse permette di descrivere
+le caratteristiche strutturali delle istanze.
+Ad esempio, un grafo costituito da molte componenti
+disconnesse presenta una struttura diversa da
+quella di un grafo connesso e denso. Nel Max-Cut,
+le componenti disconnesse possono essere trattate
+separatamente, poich\'e non esistono archi che
+colleghino vertici appartenenti a componenti
+differenti.
+
+Occorre infine distinguere la generazione della
+struttura del grafo dall'assegnazione dei pesi.
+Il modello $G(n,p)$ stabilisce quali archi sono
+presenti, ma non assegna loro automaticamente
+un peso. Per costruire istanze del Max-Cut pesato sarebbe quindi necessario specificare una procedura
+aggiuntiva, assegnando ad ogni arco
+presente un peso (magari estratto da una distribuzione
+uniforme su un intervallo prefissato).
+
+\section{Algoritmi di risoluzione del Max-Cut}
+
+La difficoltà NP-hard del Max-Cut motiva lo studio di metodi alternativi agli algoritmi esatti, soprattutto quando il grafo è di grandi dimensioni oppure quando sono disponibili risorse computazionali limitate.
+
+Gli algoritmi esatti mirano a individuare una soluzione ottima e a certificarne l'ottimalità, ma il loro costo computazionale può crescere rapidamente al crescere della dimensione dell'istanza.
+Le euristiche, invece, utilizzano strategie pratiche per individuare soluzioni di buona qualità senza garantire, in generale, che siano ottime.
+
+Tra gli approcci utilizzati per il Max-Cut rientrano le euristiche greedy, la ricerca locale, gli algoritmi genetici, il simulated annealing e i metodi basati su rilassamenti matematici. La scelta dipende dalle dimensioni del problema, dalla qualità della soluzione richiesta e dalle risorse disponibili.
+
+Oltre al tempo di esecuzione, in numerosi contesti applicativi è importante considerare il consumo energetico. Un algoritmo può essere veloce ma richiedere un numero elevato di operazioni, oppure può ridurre il tempo di calcolo utilizzando hardware particolarmente "energivoro". Per questo motivo, la valutazione delle euristiche può includere sia la qualità della soluzione sia il costo computazionale ed energetico.
+
+In tale prospettiva, l'obiettivo non è necessariamente ottenere
+la soluzione matematicamente ottima a ogni costo, ma individuare un buon compromesso tra qualità della soluzione, tempo di calcolo ed energia consumata. Questo aspetto è particolarmente rilevante per dispositivi a basso consumo, sistemi embedded e architetture di calcolo specializzate.
+
+Lo studio di euristiche ad alta efficienza energetica per il Max-Cut si colloca pertanto all'intersezione tra ottimizzazione combinatoria, algoritmi approssimati e progettazione di sistemi di calcolo efficienti.
+
+In questa sezione vengono analizzate le principali famiglie di
+metodi per il Max-Cut, con particolare attenzione al compromesso tra qualità della soluzione, costo computazionale ed efficienza energetica.
+
+\subsection{Metodi classici di ottimizzazione}
+
+\subsubsection{Programmazione semidefinita e algoritmo
+di Goemans--Williamson}
+
+Uno dei risultati più importanti per l'approssimazione del Max-Cut
+è l'algoritmo proposto da Goemans e Williamson nel 1995
+\cite{goemans1995improved}. 
+L'approccio si basa sulla
+\textit{programmazione semidefinita} (\textit{Semidefinite
+Programming}, SDP), una tecnica di ottimizzazione che consente
+di sostituire un problema discreto difficile con una sua
+formulazione rilassata, più trattabile matematicamente.
+
+Considerando un grafo non orientato e pesato
+$G=(V,E)$, con pesi non negativi $w_{ij}$, il Max-Cut può
+essere espresso mediante variabili binarie
+$x_i\in\{-1,+1\}$. In questa rappresentazione, i due valori
+identificano i due lati del taglio. Il problema diventa
+\[
+\max_{\boldsymbol{x}\in\{-1,+1\}^{|V|}}
+\frac{1}{2}
+\sum_{\{i,j\}\in E}
+w_{ij}(1-x_i x_j).
+\]
+
+Il prodotto $x_i x_j$ è pari a $+1$ quando i due vertici
+appartengono allo stesso gruppo e a $-1$ quando appartengono
+a gruppi differenti. Di conseguenza, il termine
+$(1-x_i x_j)/2$ vale rispettivamente zero oppure uno,
+identificando gli archi che attraversano il taglio.
+
+Il problema è difficile perché le variabili devono assumere
+valori discreti. Per costruire un rilassamento SDP, le variabili
+scalari vengono sostituite con vettori unitari
+$\boldsymbol{v}_i$, normalizzati in modo che
+$\|\boldsymbol{v}_i\|_2=1$. Si ottiene così il problema
+\[
+\begin{aligned}
+\max_{\boldsymbol{v}_1,\ldots,\boldsymbol{v}_n}
+\quad &
+\frac{1}{2}
+\sum_{\{i,j\}\in E}
+w_{ij}
+\left(1-\boldsymbol{v}_i^\top\boldsymbol{v}_j\right)
+\\
+\text{soggetto a}\quad &
+\|\boldsymbol{v}_i\|_2=1,
+\qquad i=1,\ldots,n.
+\end{aligned}
+\]
+
+La formulazione può essere espressa come un programma
+semidefinito introducendo una matrice di Gram positiva
+semidefinita. Il rilassamento consente di utilizzare strumenti
+di ottimizzazione convessa per calcolare una soluzione globale
+ottima del problema rilassato.
+
+La soluzione continua non determina direttamente una partizione
+dei vertici. Per ottenere un taglio discreto, l'algoritmo applica
+una procedura di arrotondamento casuale: si estrae un iperpiano
+passante per l'origine e si assegnano i vertici ai due gruppi
+in base al lato in cui ricadono i rispettivi vettori.
+
+Il risultato teorico più noto è un rapporto di approssimazione
+pari ad almeno
+\[
+\alpha \simeq 0.87856.
+\]
+In termini intuitivi, il valore atteso del taglio prodotto
+dall'algoritmo è almeno circa l'87.856\% del valore del taglio
+ottimo, per le istanze del Max-Cut pesato con pesi non negativi.
+
+È importante sottolineare che questo risultato costituisce una
+garanzia teorica sul valore della soluzione, non una garanzia
+di ottimalità. Inoltre, il rapporto riguarda il valore atteso
+della procedura di arrotondamento, non necessariamente ogni
+singola esecuzione.
+
+Il metodo di Goemans--Williamson rappresenta quindi un importante
+punto di riferimento per gli algoritmi di approssimazione.
+Tuttavia, la risoluzione del problema SDP può richiedere risorse
+computazionali significative per grafi di grandi dimensioni.
+Questo aspetto può limitarne l'impiego in applicazioni con vincoli
+stringenti sul tempo di risposta, sulla memoria o sul consumo
+energetico.
+
+```latex
+\subsubsection{Euristiche greedy e ricerca locale}
+\label{subsec:local-search}
+
+Le euristiche greedy e gli algoritmi di ricerca locale
+(\textit{local search}) rappresentano due approcci
+complementari per affrontare problemi di ottimizzazione
+combinatoria come il Max-Cut. Entrambi cercano di
+ottenere soluzioni di buona qualit\`a con un costo
+computazionale contenuto, senza esplorare esaustivamente
+l'intero spazio delle soluzioni ammissibili.
+
+La differenza principale riguarda il modo in cui viene
+costruita e migliorata la soluzione. Un'euristica greedy
+costruisce progressivamente una soluzione, selezionando
+a ogni passo una scelta localmente vantaggiosa. La
+ricerca locale, invece, parte da una soluzione ammissibile
+e tenta di migliorarla mediante modifiche successive
+e controllate. In particolare, pu\`o essere utilizzata
+per perfezionare una soluzione ottenuta mediante una
+procedura greedy oppure generata casualmente.
+
+\paragraph{Formulazione del problema del Max-Cut.}
+
+Sia $G=(V,E)$ un grafo non orientato, con insieme
+dei vertici $V$, insieme degli archi $E$ e pesi
+non negativi $w_{uv}$ associati agli archi
+$\{u,v\}\in E$. L'obiettivo del Max-Cut consiste
+nel suddividere i vertici in due insiemi disgiunti
+$A$ e $B$, la cui unione sia l'intero insieme
+dei vertici, in modo da massimizzare il peso
+degli archi che attraversano la partizione.
+
+Indicando con
+\[
+    \delta(A,B)
+    =\{\{u,v\}\in E:
+        u\in A,\ v\in B
+        \text{ oppure }u\in B,\ v\in A\}
+\]
+l'insieme degli archi che collegano vertici
+appartenenti ai due gruppi, la funzione obiettivo
+pu\`o essere scritta come
+\[
+    \max_{(A,B)\in\mathcal{F}} w(A,B),
+\]
+dove
+\[
+    w(A,B)
+    =\sum_{\{u,v\}\in\delta(A,B)}w_{uv}
+\]
+e $\mathcal{F}$ rappresenta l'insieme delle
+partizioni ammissibili.
+
+Ogni vertice deve appartenere esattamente a uno
+dei due gruppi. Pertanto, qualsiasi partizione
+$(A,B)$ costituisce una soluzione ammissibile.
+La difficolt\`a non consiste nel trovare una
+soluzione valida, ma nell'individuare quella
+che massimizza il peso complessivo degli archi
+attraversati.
+
+Per $n=|V|$ vertici, ogni vertice pu\`o essere
+assegnato a uno dei due gruppi, per cui esistono
+$2^n$ assegnazioni. Poich\'e scambiare i nomi
+dei due gruppi non modifica il taglio, le
+partizioni distinte, se si considerano non
+ordinati i due gruppi, sono $2^{n-1}$.
+Questa crescita esponenziale rende generalmente
+impraticabile l'enumerazione di tutte le soluzioni
+per grafi di grandi dimensioni.
+
+\paragraph{Costruzione greedy della soluzione.}
+
+Un primo approccio consiste nell'assegnare
+progressivamente i vertici ai due gruppi.
+A ogni passo, si valuta l'effetto dell'inserimento
+del vertice corrente in ciascuno dei due gruppi,
+mantenendo fisse le assegnazioni gi\`a effettuate.
+
+Sia $S$ uno dei due gruppi e sia $v$ un vertice
+ancora da assegnare. Considerando soltanto i
+vertici gi\`a assegnati, il contributo netto
+all'obiettivo associato all'assegnazione di $v$
+a $S$ \`e
+\[
+    \Delta_S(v)=
+    \sum_{\substack{u\in V\setminus S\\
+                    \{u,v\}\in E}}
+        w_{uv}
+    -
+    \sum_{\substack{u\in S\\
+                    \{u,v\}\in E}}
+        w_{uv},
+\]
+dove le somme sono limitate ai vertici gi\`a
+assegnati.
+
+Il primo termine rappresenta il peso degli archi
+che, assegnando $v$ a $S$, attraverserebbero
+la partizione; il secondo rappresenta il peso
+degli archi che rimarrebbero all'interno dello
+stesso gruppo. Confrontando i contributi delle
+due possibili assegnazioni, la procedura sceglie
+quella ritenuta pi\`u vantaggiosa.
+
+Il vantaggio di questa strategia \`e la semplicit\`a:
+la soluzione viene costruita rapidamente, senza
+dover enumerare tutte le partizioni. Il limite
+\`e che le scelte effettuate nelle prime fasi
+vengono normalmente mantenute fisse. Una decisione
+inizialmente vantaggiosa pu\`o quindi ostacolare
+la costruzione di una partizione complessivamente
+migliore.
+
+La ricerca locale affronta precisamente questa
+limitazione: anzich\'e accettare definitivamente
+le assegnazioni iniziali, consente di modificare
+una soluzione gi\`a costruita, correggendo alcune
+decisioni alla luce della struttura complessiva
+del grafo.
+
+\paragraph{Ricerca locale e vicinato di una soluzione.}
+
+L'idea fondamentale della ricerca locale consiste
+nel definire un insieme di soluzioni raggiungibili
+mediante piccole modifiche a una soluzione corrente.
+Questo insieme prende il nome di \textit{vicinato}
+(\textit{neighborhood}).
+
+Nel caso del Max-Cut, una soluzione corrente
+pu\`o essere rappresentata dalla partizione
+$S=(A,B)$. Una mossa elementare consiste nello
+spostare un singolo vertice da un gruppo all'altro,
+lasciando invariate tutte le altre assegnazioni.
+Questa operazione \`e detta \textit{flip} del vertice.
+
+Indicando con $S^{(v)}$ la soluzione ottenuta
+invertendo l'appartenenza del vertice $v$, il
+vicinato a singolo flip \`e
+\[
+    \mathcal{N}_1(S)
+    =\{S^{(v)}:v\in V\}.
+\]
+
+Ogni soluzione possiede quindi al pi\`u $n$
+vicini distinti, uno per ciascun vertice.
+La ricerca locale confronta la soluzione corrente
+con alcune o tutte le soluzioni appartenenti
+al suo vicinato e sceglie una mossa che migliori
+il valore della funzione obiettivo.
+
+La scelta del vicinato \`e cruciale. Se le mosse
+consentite sono troppo limitate, l'algoritmo
+pu\`o arrestarsi in una soluzione che non \`e
+ottima rispetto all'intero spazio delle partizioni.
+Se, al contrario, il vicinato \`e molto ampio,
+la ricerca di una mossa migliorativa pu\`o
+richiedere un costo computazionale elevato.
+
+Il vicinato a singolo flip costituisce un
+compromesso interessante: permette di esplorare
+fino a $n$ alternative per iterazione e consente
+di calcolare efficientemente la variazione
+dell'obiettivo associata a ciascuna mossa.
+
+\paragraph{Variazione del valore del taglio
+associata a un flip.}
+
+Per comprendere il funzionamento dell'algoritmo,
+occorre determinare come cambia il valore del
+taglio quando un vertice viene spostato da un
+gruppo all'altro.
+
+Sia $v\in V$ e si supponga, senza perdita di
+generalit\`a, che $v\in A$. Prima del flip,
+gli archi che collegano $v$ ai vertici di $B$
+attraversano il taglio e contribuiscono al suo
+peso. Al contrario, gli archi che collegano
+$v$ ai vertici di $A$ non attraversano il taglio.
+
+Dopo il flip, la situazione si inverte:
+gli archi che collegano $v$ ai vertici di $A$
+attraversano il taglio, mentre quelli che
+collegano $v$ ai vertici di $B$ non lo attraversano
+pi\`u. Tutti gli archi che non sono incidenti
+a $v$ mantengono invece invariato il proprio
+contributo.
+
+Di conseguenza, la variazione del peso del taglio
+pu\`o essere espressa come
+\[
+    \boxed{
+    \Delta(v)=
+    \sum_{\substack{u\in A\\\{u,v\}\in E}}w_{uv}
+    -
+    \sum_{\substack{u\in B\\\{u,v\}\in E}}w_{uv}
+    }
+\]
+quando $v\in A$. Se $v\in B$, i ruoli dei due
+insiemi si invertono.
+
+In forma indipendente dal gruppo di appartenenza,
+la stessa quantit\`a si scrive come
+\[
+    \boxed{
+    \Delta(v)=
+    w(v,\text{ stesso gruppo})
+    -
+    w(v,\text{ gruppo opposto})
+    }
+\]
+dove $w(v,C)$ indica la somma dei pesi degli
+archi che collegano $v$ ai vertici dell'insieme
+$C$.
+
+Questa espressione permette di distinguere
+immediatamente tre situazioni:
+\begin{itemize}
+    \item se $\Delta(v)>0$, il flip aumenta
+    il peso del taglio ed \`e quindi migliorativo;
+    \item se $\Delta(v)<0$, il flip riduce
+    il peso del taglio e non deve essere eseguito
+    da una ricerca locale strettamente migliorativa;
+    \item se $\Delta(v)=0$, il flip non modifica
+    il valore della funzione obiettivo.
+\end{itemize}
+
+La quantit\`a $\Delta(v)$ \`e detta anche
+\textit{guadagno} della mossa. Il suo calcolo
+\`e particolarmente efficiente perch\'e richiede
+soltanto le informazioni sugli archi incidenti
+al vertice considerato.
+
+Per un grafo pesato, se si mantiene aggiornato
+il guadagno di ogni vertice, \`e possibile
+evitare di ricalcolare da zero il peso dell'intero
+taglio dopo ogni mossa.
+
+\paragraph{Algoritmo di ricerca locale a singolo flip.}
+
+La ricerca locale a singolo flip parte da una
+partizione iniziale ammissibile e ripete il
+seguente procedimento: individua un vertice
+il cui flip aumenta il valore del taglio,
+esegue la mossa e aggiorna le informazioni
+necessarie per l'iterazione successiva.
+
+La partizione iniziale pu\`o essere costruita
+mediante un'euristica greedy, assegnando i vertici
+casualmente ai due gruppi oppure utilizzando
+una configurazione deterministica. Una scelta
+particolarmente semplice consiste nell'assegnare
+inizialmente tutti i vertici allo stesso gruppo,
+ottenendo un taglio di peso nullo; tuttavia,
+questa inizializzazione pu\`o essere poco efficace
+se si desidera raggiungere rapidamente una buona
+soluzione.
+
+Lo pseudocodice seguente descrive la variante
+strettamente migliorativa della ricerca locale.
+
+\begin{algorithm}[htbp]
+\caption{Ricerca locale Max-Cut a singolo flip}
+\label{alg:one-flip-local-search}
+\begin{algorithmic}[1]
+\Require Grafo pesato $G=(V,E,w)$ e partizione
+iniziale $S=(A,B)$
+\Ensure Partizione localmente ottima rispetto
+al vicinato a singolo flip
+\State Calcola il guadagno $\Delta(v)$ per ogni
+$v\in V$
+\While{esiste un vertice $v\in V$ tale che
+$\Delta(v)>0$}
+    \State Seleziona un vertice $v$ con
+    guadagno positivo
+    \State Sposta $v$ dal gruppo corrente
+    all'altro gruppo
+    \State Aggiorna il peso del taglio e i
+    guadagni dei vertici interessati
+\EndWhile
+\State \Return $S=(A,B)$
+\end{algorithmic}
+\end{algorithm}
+
+L'algoritmo termina quando nessun vertice
+pu\`o essere spostato da un gruppo all'altro
+ottenendo un incremento strettamente positivo.
+La soluzione restituita \`e quindi un ottimo
+locale rispetto al vicinato definito dal singolo
+flip.
+
+La terminazione deriva dal fatto che ogni mossa
+accettata aumenta strettamente il valore del taglio
+e che il numero delle partizioni ammissibili
+\`e finito. Una stessa partizione non pu\`o essere
+visitata nuovamente attraverso una successione
+di mosse tutte strettamente migliorative.
+
+Questa argomentazione garantisce la terminazione,
+ma non garantisce, da sola, che il numero di
+iterazioni sia limitato da un polinomio nella
+dimensione dell'input.
+
+\paragraph{Ottimo locale e ottimo globale.}
+
+Il risultato della ricerca locale dipende dal
+vicinato utilizzato. Una soluzione \`e localmente
+ottima rispetto al singolo flip se nessuna mossa
+che modifica l'appartenenza di un solo vertice
+pu\`o migliorarne il valore.
+
+Questo non implica che la soluzione sia ottima
+globalmente. Una partizione pu\`o infatti essere
+migliorabile soltanto attraverso lo spostamento
+simultaneo di pi\`u vertici, anche quando ciascuno
+di essi, considerato singolarmente, peggiorerebbe
+la funzione obiettivo.
+
+In altre parole, la ricerca locale verifica
+l'assenza di miglioramenti nel vicinato considerato,
+non l'assenza di soluzioni migliori nell'intero
+spazio delle partizioni.
+
+\paragraph{Qualit\`a teorica dell'ottimo locale.}
+
+Sebbene un ottimo locale non coincida
+necessariamente con un ottimo globale, nel
+Max-Cut con pesi non negativi \`e possibile
+stabilire una garanzia teorica sulla sua qualit\`a.
+
+Sia $(A,B)$ una partizione localmente ottima
+rispetto al singolo flip e sia $(A^*,B^*)$
+una partizione globalmente ottima. Vale la
+seguente disuguaglianza:
+\[
+    \boxed{
+        w(A,B)\geq
+        \frac{1}{2}w(A^*,B^*)
+    }.
+\]
+
+La garanzia si dimostra considerando il guadagno
+di ogni possibile flip. Poich\'e la partizione
+\`e localmente ottima, per ciascun vertice $v$
+vale
+\[
+    w(v,\text{ stesso gruppo})
+    \leq
+    w(v,\text{ gruppo opposto}).
+\]
+
+Sommando queste disuguaglianze su tutti i vertici,
+ogni arco interno a uno dei due gruppi viene
+conteggiato due volte nel primo membro, mentre
+ogni arco che attraversa il taglio viene contato
+due volte nel secondo. Pertanto,
+\[
+    2w_{\mathrm{interno}}(A,B)
+    \leq 2w(A,B),
+\]
+ossia
+\[
+    w_{\mathrm{interno}}(A,B)\leq w(A,B).
+\]
+
+Poich\'e ogni arco appartiene esattamente a una
+delle due categorie, il peso totale del grafo
+soddisfa
+\[
+    w(E)=w_{\mathrm{interno}}(A,B)+w(A,B).
+\]
+Ne segue che
+\[
+    w(E)\leq 2w(A,B).
+\]
+
+Infine, il peso di qualsiasi taglio, compreso
+quello globalmente ottimo, non pu\`o superare
+il peso totale degli archi:
+\[
+    w(A^*,B^*)\leq w(E).
+\]
+Combinando le disuguaglianze si ottiene
+\[
+    w(A^*,B^*)\leq 2w(A,B),
+\]
+da cui segue la garanzia dichiarata.
+
+Questo risultato significa che una soluzione
+localmente ottima rispetto al singolo flip
+raggiunge almeno la met\`a del valore ottimo
+globale. La garanzia non assicura che il valore
+raggiunto sia vicino all'ottimo in ogni istanza,
+ma fornisce un limite teorico indipendente
+dalla specifica configurazione del grafo.
+
+La dimostrazione presuppone pesi non negativi.
+Con pesi negativi, infatti, il peso totale degli
+archi non costituisce necessariamente un limite
+superiore valido per il valore di qualsiasi
+taglio e il ragionamento non si applica
+direttamente.
+
+\paragraph{Costo computazionale e miglioramenti
+significativi.}
+
+La ricerca locale strettamente migliorativa
+termina in un numero finito di mosse, ma pu\`o
+richiedere molte iterazioni. Se i pesi sono
+reali o se le differenze tra i valori delle
+soluzioni sono molto piccole, il guadagno di
+ogni mossa pu\`o essere positivo ma arbitrariamente
+ridotto.
+
+Il semplice fatto che la funzione obiettivo
+aumenti a ogni iterazione non garantisce quindi
+un numero polinomiale di mosse rispetto alla
+dimensione dell'input. Per questo motivo, nella
+pratica si introducono spesso criteri di arresto
+basati su un numero massimo di iterazioni,
+un limite temporale oppure una soglia minima
+di miglioramento.
+
+Una strategia pi\`u strutturata consiste nel
+considerare soltanto i flip che producono
+un miglioramento sufficientemente grande.
+Fissato un parametro $\varepsilon>0$, si pu\`o
+richiedere che il guadagno soddisfi
+\[
+    \boxed{
+        \Delta(v)\geq
+        \frac{2\varepsilon}{n}\,w(A,B)
+    }.
+\]
+
+L'algoritmo seleziona quindi soltanto vertici
+il cui spostamento aumenta il valore del taglio
+di almeno la soglia indicata. Se nessun vertice
+soddisfa tale condizione, la procedura termina,
+anche se potrebbero esistere flip con guadagno
+positivo ma inferiore alla soglia.
+
+Questa variante \`e detta ricerca locale con
+miglioramenti significativi (\textit{big-improvement
+flip}). Il criterio relativo al valore corrente
+del taglio evita di dedicare troppe iterazioni
+a miglioramenti trascurabili rispetto alla
+qualit\`a della soluzione gi\`a raggiunta.
+
+Con la convenzione di soglia adottata e sotto
+le ipotesi tecniche necessarie sul dominio dei
+pesi e sulla loro rappresentazione, si ottiene
+la seguente garanzia:
+\[
+    \boxed{
+        (2+\varepsilon)w(A,B)
+        \geq w(A^*,B^*)
+    }.
+\]
+
+Equivalentemente,
+\[
+    w(A,B)\geq
+    \frac{1}{2+\varepsilon}w(A^*,B^*).
+\]
+
+Il risultato esprime un compromesso tra qualit\`a
+della soluzione e costo della ricerca: la
+procedura restituisce una soluzione con una
+garanzia di approssimazione esplicita, evitando
+di eseguire mosse che producono incrementi
+troppo piccoli.
+
+Il numero di iterazioni pu\`o essere limitato
+da un'espressione dell'ordine di
+\[
+    O\left(\frac{n}{\varepsilon}\log W\right),
+\]
+dove $W$ rappresenta un parametro che descrive
+la scala o il rapporto tra i pesi, secondo le
+ipotesi della specifica analisi teorica.
+
+Questa stima non va interpretata come una
+garanzia indipendente dalla rappresentazione
+dei pesi: il limite esatto dipende dalle ipotesi
+sulla loro positivit\`a, precisione e rapporto
+tra valore massimo e minimo, nonch\'e dalla
+definizione della soglia di miglioramento.
+Tali condizioni devono essere esplicitate quando
+si cita il risultato teorico.
+
+\paragraph{Estensione del vicinato: da un flip
+a pi\`u flip.}
+
+La qualit\`a di una ricerca locale dipende anche
+dalla ricchezza del vicinato. Il singolo flip
+consente di esplorare un numero limitato di
+alternative, ma pu\`o lasciare l'algoritmo
+intrappolato in un ottimo locale che non \`e
+ottimo rispetto a mosse pi\`u complesse.
+
+Una possibile estensione consiste nel consentire
+lo spostamento simultaneo di fino a $k$ vertici.
+Il vicinato $k$-flip include quindi le soluzioni
+ottenibili modificando l'appartenenza di un
+insieme di al pi\`u $k$ vertici.
+
+Il numero di sottoinsiemi di vertici di cardinalit\`a
+esattamente $k$ \`e
+\[
+    \binom{n}{k},
+\]
+mentre il numero complessivo di sottoinsiemi
+di cardinalit\`a non superiore a $k$ \`e
+\[
+    \sum_{i=1}^{k}\binom{n}{i}.
+\]
+
+Per $k$ fissato, la dimensione del vicinato
+cresce come $O(n^k)$. Di conseguenza, aumentare
+$k$ pu\`o consentire di superare alcuni ottimi
+locali sfavorevoli, ma comporta anche un aumento
+significativo del costo di esplorazione.
+
+La progettazione del vicinato richiede pertanto
+un compromesso: deve essere sufficientemente
+ricco da consentire mosse efficaci, ma abbastanza
+contenuto da permettere una ricerca efficiente.
+Il vicinato a singolo flip rappresenta una scelta
+particolarmente interessante quando si vogliono
+contenere i costi computazionali e sfruttare
+un elevato grado di parallelismo.
+
+\paragraph{Strategie di selezione delle mosse:
+first-improvement e best-improvement.}
+
+Una volta definito il vicinato a singolo flip,
+resta da stabilire come scegliere il vertice
+da spostare. Due strategie comuni sono
+\textit{first-improvement} e \textit{best-improvement}.
+
+La strategia \textit{first-improvement} esamina
+i vertici secondo un determinato ordine e
+accetta il primo flip che produce un guadagno
+positivo. Dopo aver eseguito la mossa, aggiorna
+la soluzione e riprende la ricerca dal nuovo
+stato.
+
+Questa strategia non richiede necessariamente
+di valutare tutti i possibili vicini prima
+di effettuare una mossa. Se l'ordine di visita
+consente di individuare rapidamente un
+miglioramento, il costo per iterazione pu\`o
+essere contenuto.
+
+La strategia \textit{best-improvement}, invece,
+valuta i guadagni associati a tutti i possibili
+flip e seleziona quello che produce il maggiore
+incremento:
+\[
+    v^*=\arg\max_{v\in V}\Delta(v).
+\]
+La mossa viene eseguita soltanto se
+$\Delta(v^*)>0$. Se tutti i guadagni sono
+non positivi, l'algoritmo termina.
+
+La strategia best-improvement richiede quindi
+di confrontare l'intero vicinato prima di
+ogni mossa, ma sceglie sempre il miglior
+miglioramento disponibile nell'intorno corrente.
+La strategia first-improvement pu\`o invece
+eseguire una mossa meno vantaggiosa, ma
+individuarla prima e con un costo di ricerca
+inferiore.
+
+Nessuna delle due strategie garantisce, in
+generale, di raggiungere l'ottimo globale.
+Entrambe terminano, se accettano esclusivamente
+mosse con guadagno strettamente positivo e
+si opera su un insieme finito di soluzioni,
+ma possono seguire percorsi diversi e raggiungere
+ottimi locali differenti.
+
+\paragraph{Implementazione CPU e GPU.}
+
+L'algoritmo implementato in questo lavoro utilizza
+una strategia di ricerca locale basata sul flip
+di un singolo vertice (\textit{one-flip local
+search}). Le versioni CPU e GPU condividono
+la medesima definizione del vicinato e la stessa
+funzione obiettivo, ma adottano criteri differenti
+per selezionare la mossa successiva.
+
+La versione CPU utilizza una strategia
+\textit{first-improvement}: i vertici vengono
+esaminati e il primo flip migliorativo individuato
+viene eseguito. Questo approccio pu\`o ridurre
+il lavoro necessario per individuare una mossa,
+soprattutto quando sono disponibili miglioramenti
+nelle prime posizioni dell'ordine di visita.
+
+La versione GPU utilizza invece una strategia
+\textit{best-improvement}: i guadagni dei vertici
+vengono valutati per individuare il flip con
+incremento massimo. Poich\'e le valutazioni
+relative ai diversi vertici possono essere
+eseguite in parallelo, questa strategia pu\`o
+sfruttare il parallelismo dell'hardware, pur
+richiedendo una fase di riduzione o selezione
+del massimo prima di effettuare la mossa.
+
+La differenza tra le due implementazioni non
+riguarda quindi soltanto l'hardware, ma anche
+la politica di selezione delle mosse. A parit\`a
+di soluzione iniziale, le due strategie possono
+produrre sequenze di partizioni differenti e
+raggiungere ottimi locali diversi.
+
+Di conseguenza, il confronto sperimentale deve
+considerare sia la qualit\`a delle soluzioni
+ottenute sia il tempo di esecuzione. Per rendere
+il confronto significativo, \`e opportuno
+utilizzare le stesse istanze, adottare criteri
+di arresto comparabili e registrare il valore
+finale del taglio, il numero di mosse eseguite
+e il tempo necessario alla convergenza.
+
+In sintesi, la ricerca locale a singolo flip
+costituisce una strategia semplice e computazionalmente
+efficiente per migliorare una partizione del
+Max-Cut. La sua efficacia deriva dal fatto che
+ogni mossa pu\`o essere valutata localmente,
+mentre il suo limite principale consiste nella
+possibilit\`a di arrestarsi in un ottimo locale.
+Le varianti basate su soglie di miglioramento,
+vicinati pi\`u ampi e differenti criteri di
+selezione consentono di modulare il compromesso
+tra qualit\`a della soluzione, costo computazionale
+e possibilit\`a di sfruttare il parallelismo.
+```
+
+\subsubsection{Simulated Annealing}
+
+Il \textit{Simulated Annealing} (SA), introdotto da Kirkpatrick,
+Gelatt e Vecchi \cite{kirkpatrick1983optimization}, è una
+metaeuristica ispirata al processo fisico di ricottura dei
+materiali. Durante tale processo, il materiale viene riscaldato
+e successivamente raffreddato in modo controllato, favorendo
+la ricerca di configurazioni a energia inferiore.
+
+L'analogia viene trasferita all'ottimizzazione mediante una
+funzione obiettivo che viene interpretata come energia del
+sistema. Per il Max-Cut, è conveniente definire una funzione
+costo pari all'opposto del valore del taglio:
+\[
+E(\boldsymbol{x})=
+-\frac{1}{2}
+\sum_{\{i,j\}\in E}
+w_{ij}(1-x_i x_j),
+\qquad x_i\in\{-1,+1\}.
+\]
+Minimizzare $E(\boldsymbol{x})$ equivale quindi a massimizzare
+il valore del taglio.
+
+L'algoritmo parte da una configurazione iniziale e genera
+iterativamente configurazioni vicine, ad esempio invertendo
+l'assegnazione di un singolo vertice. Indicando con
+$\Delta E$ la variazione di energia tra la nuova configurazione
+e quella corrente, la transizione viene accettata secondo
+la regola
+\[
+P_{\mathrm{acc}}=
+\begin{cases}
+1, & \Delta E\leq 0,\\[4pt]
+\exp(-\Delta E/T), & \Delta E>0,
+\end{cases}
+\]
+dove $T>0$ rappresenta il parametro di temperatura.
+
+Quando la nuova configurazione migliora la funzione obiettivo,
+essa viene accettata. Quando invece peggiora la soluzione,
+può essere comunque accettata con una probabilità che diminuisce
+all'aumentare della perdita di qualità e al diminuire della
+temperatura.
+
+Questa possibilità consente all'algoritmo di uscire da alcuni
+ottimi locali, cioè configurazioni migliori rispetto alle
+soluzioni vicine ma non rispetto all'intero spazio delle
+soluzioni.
+
+Il parametro $T$ viene generalmente ridotto nel corso
+dell'esecuzione secondo una strategia di raffreddamento.
+Temperature elevate favoriscono l'esplorazione dello spazio
+delle soluzioni, mentre temperature basse rendono il
+comportamento progressivamente più selettivo.
+
+Il Simulated Annealing offre un compromesso flessibile tra
+esplorazione e sfruttamento delle soluzioni già individuate.
+Tuttavia, le prestazioni dipendono dalla scelta della
+temperatura iniziale, dalla velocità di raffreddamento,
+dal numero di iterazioni e dalla struttura del vicinato.
+Il consumo energetico effettivo dipende inoltre
+dall'implementazione e dall'hardware utilizzato.
+
+\subsection{Metodi bio-ispirati e computazione neuromorfica}
+
+Le limitazioni dei metodi classici hanno stimolato l'interesse
+verso modelli computazionali ispirati ai sistemi biologici,
+in particolare alle reti neurali e ai processi di evoluzione
+e apprendimento. Questi approcci non eliminano la difficoltà
+intrinseca del Max-Cut, ma propongono modalità alternative
+per esplorare lo spazio delle soluzioni.
+
+Nel contesto della presente trattazione, è utile distinguere
+tre concetti: le reti neurali utilizzate come modelli di
+ottimizzazione, le macchine stocastiche che esplorano
+configurazioni mediante campionamento e le architetture
+neuromorfiche che implementano dinamiche neuronali mediante
+hardware specializzato.
+
+\subsubsection{Reti di Hopfield}
+
+Le reti di Hopfield sono reti neurali ricorrenti introdotte
+come modelli di memoria associativa e successivamente
+utilizzate anche per affrontare problemi di ottimizzazione
+\cite{hopfield1982neural,hopfield1984neurons}.
+
+Una rete di Hopfield è costituita da neuroni con stati
+discreti, spesso rappresentati da variabili
+$s_i\in\{-1,+1\}$, collegati mediante pesi sinaptici.
+La rete evolve aggiornando gli stati dei neuroni sulla base
+delle interazioni con gli altri neuroni.
+
+In condizioni appropriate, è possibile definire una funzione
+di energia della rete che diminuisce durante gli aggiornamenti
+asincroni. La dinamica tende quindi a raggiungere uno stato
+stabile, corrispondente a un minimo locale dell'energia.
+
+Per collegare una rete di Hopfield al Max-Cut, si può
+rappresentare ogni vertice del grafo mediante un neurone e
+associare le interazioni sinaptiche ai pesi degli archi.
+La funzione di energia viene progettata in modo che i suoi
+minimi corrispondano a configurazioni con un elevato valore
+del taglio.
+
+Una scelta naturale è
+\[
+E(\boldsymbol{s})=
+\frac{1}{2}
+\sum_{\{i,j\}\in E}w_{ij}s_i s_j,
+\]
+a meno di costanti additive e di una convenzione sul fattore
+di scala. Infatti, poiché
+\[
+C(\boldsymbol{s})=
+\frac{1}{2}\sum_{\{i,j\}\in E}w_{ij}
+-
+\frac{1}{2}\sum_{\{i,j\}\in E}w_{ij}s_i s_j,
+\]
+la massimizzazione del taglio equivale alla minimizzazione
+dell'energia indicata.
+
+Questo collegamento permette di interpretare la ricerca
+del Max-Cut come un processo di rilassamento dinamico della
+rete verso una configurazione a bassa energia.
+
+Il principale vantaggio è la possibilità di sfruttare
+aggiornamenti locali e, in alcune implementazioni, un elevato
+grado di parallelismo. Tuttavia, una rete deterministica
+può convergere verso un minimo locale, senza raggiungere
+necessariamente il minimo globale. Inoltre, il consumo
+energetico dipende dalla modalità di aggiornamento, dal
+numero di iterazioni e dall'architettura hardware.
+
+\subsubsection{Boltzmann Machines}
+
+Le Boltzmann Machines estendono l'idea di una rete neurale
+associata a una funzione di energia introducendo una dinamica
+stocastica. Il modello classico è descritto da neuroni binari
+e interazioni che definiscono una distribuzione di probabilità
+sulle configurazioni \cite{ackley1985learning}.
+
+Una formulazione tipica dell'energia è
+\[
+E(\boldsymbol{s})=
+-\sum_{i<j}J_{ij}s_i s_j
+-\sum_i b_i s_i,
+\]
+dove $J_{ij}$ rappresenta l'interazione tra i neuroni e
+$b_i$ è il bias del neurone $i$.
+
+La probabilità di osservare una configurazione
+$\boldsymbol{s}$ può essere espressa attraverso la
+distribuzione di Boltzmann:
+\[
+P(\boldsymbol{s})=
+\frac{1}{Z}
+\exp\left(-\frac{E(\boldsymbol{s})}{T}\right),
+\]
+dove $T$ è un parametro di temperatura e $Z$ è la funzione
+di partizione, che normalizza la distribuzione.
+
+A differenza di una rete di Hopfield deterministica, una
+Boltzmann Machine può effettuare transizioni verso stati
+di energia maggiore. Questa caratteristica favorisce
+l'esplorazione di configurazioni differenti e riduce la
+dipendenza da un singolo minimo locale.
+
+Il Max-Cut può essere codificato attraverso i parametri
+della rete, in modo che le configurazioni con taglio elevato
+abbiano energia inferiore e siano quindi favorite dalla
+distribuzione.
+
+La dinamica stocastica può risultare vantaggiosa per
+l'esplorazione dello spazio delle soluzioni, ma comporta
+anche costi legati al campionamento e alla scelta dei
+parametri. Non garantisce, in generale, che la configurazione
+di energia minima venga individuata in un tempo limitato.
+
+\subsubsection{Spiking Neural Networks}
+
+Le \textit{Spiking Neural Networks} (SNN), o reti neurali
+a impulsi, costituiscono una famiglia di modelli neurali
+in cui l'informazione è trasmessa mediante eventi discreti
+chiamati \textit{spike}. A differenza delle reti neurali
+tradizionali, che spesso utilizzano attivazioni continue
+o aggiornamenti sincroni, le SNN descrivono l'evoluzione
+temporale dell'attività neuronale attraverso impulsi.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.72\textwidth]{0_neurons_activation.png}
+    \caption{Schema del potenziale neuronale e dell'attivazione a soglia, dalle risorse video raccolte in \texttt{docs}. Il modello digitale è un'astrazione e dipende dalle equazioni adottate.}
+    \label{fig:neuron-threshold}
+\end{figure}
+
+In un modello semplificato, ciascun neurone possiede
+una variabile di stato, come il potenziale di membrana,
+che evolve nel tempo in risposta agli impulsi in ingresso.
+Quando il potenziale supera una soglia, il neurone genera
+uno spike e il suo stato viene aggiornato secondo le regole
+del modello adottato.
+
+Un esempio è il neurone leaky integrate-and-fire (LIF), il cui potenziale
+di membrana $u_i(t)$ può essere descritto, tra due eventi di scarica, da
+\[
+\tau_m\frac{du_i}{dt}=-(u_i-u_{\mathrm{rest}})+R I_i(t).
+\]
+Quando $u_i(t)$ raggiunge la soglia $u_{\mathrm{th}}$, il neurone emette
+uno spike e il potenziale viene riportato a un valore di reset. Qui
+$I_i(t)$ somma gli ingressi sinaptici e $\tau_m$ controlla la costante
+temporale. Esistono modelli più ricchi; soglia, reset, ritardo sinaptico,
+refrattarietà e precisione numerica modificano la dinamica e il costo.
+Gli spike possono essere rappresentati come treni temporali
+$s_i(t)=\sum_k\delta(t-t_i^k)$, quindi l'informazione può risiedere
+nel tempo di emissione, nella frequenza o in codifiche distribuite.
+Il problema Max-Cut richiede inoltre un decoder che trasformi l'attività
+della rete in un'etichetta binaria per ciascun vertice.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.72\textwidth]{2_snn.png}
+    \caption{Rappresentazione schematica di una rete neurale a impulsi dal materiale video raccolto in \texttt{docs}.}
+    \label{fig:snn-schematic}
+\end{figure}
+
+L'applicazione delle SNN al Max-Cut richiede una codifica
+del problema nella dinamica della rete. I vertici del grafo
+possono essere associati a neuroni o variabili neuronali,
+mentre i pesi degli archi vengono incorporati nelle
+interazioni tra le unità. L'obiettivo è progettare la
+dinamica affinché l'attività della rete converga, o produca
+una configurazione interpretabile, come un taglio di valore
+elevato.
+
+Rispetto alle reti neurali convenzionali, le SNN possono
+sfruttare una computazione basata su eventi e, quando
+implementate su hardware neuromorfico appropriato, ridurre
+le operazioni necessarie per neuroni inattivi. Questa
+caratteristica rende le SNN interessanti per applicazioni
+in cui il consumo energetico costituisce un vincolo
+importante.
+
+È tuttavia necessario distinguere il potenziale di
+efficienza energetica dalle prestazioni effettivamente
+misurate. Il consumo dipende dal modello neuronale, dalla
+densità degli spike, dalla codifica del problema, dalla
+comunicazione tra neuroni e dall'hardware utilizzato.
+La simulazione di una SNN su una CPU o una GPU convenzionale,
+ad esempio, non garantisce un vantaggio energetico rispetto
+a un algoritmo classico ottimizzato.
+
+Inoltre, non tutte le SNN possiedono una funzione di energia
+che diminuisce monotonamente, né tutte garantiscono la
+convergenza verso un ottimo locale o globale del Max-Cut.
+Tali proprietà devono essere dimostrate per la specifica
+architettura e la dinamica considerate.
+
+Per queste ragioni, l'impiego delle SNN nel Max-Cut
+rappresenta una direzione di ricerca promettente, soprattutto
+quando si considera la co-progettazione tra algoritmo,
+dinamica neuronale e hardware a basso consumo.
+
+\paragraph{Memorie memristive.}
+I memristori sono dispositivi la cui risposta elettrica dipende dalla
+storia degli ingressi; in specifiche condizioni, una relazione
+corrente-tensione mostra un ciclo di isteresi e la conduttanza può
+conservare uno stato dopo la rimozione dello stimolo. Questa proprietà
+consente di rappresentare pesi sinaptici e, in alcune architetture,
+di collocare memoria e operazione vicino allo stesso elemento fisico.
+Non ogni implementazione neuromorfica usa memristori: molti chip
+neuromorfici sono realizzati con circuiti CMOS digitali. Nei dispositivi
+analogici o resistivi, variabilità, rumore, deriva, endurance, precisione
+e programmabilità sono vincoli da includere nella valutazione, insieme
+all'energia di scrittura e di lettura.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.72\textwidth]{3_neuro_chip.png}
+    \caption{Illustrazione di un chip neuromorfico dal materiale video raccolto in \texttt{docs}. Non rappresenta necessariamente l'architettura o il dispositivo usato negli esperimenti.}
+    \label{fig:neuromorphic-chip}
+\end{figure}
+
+\paragraph{Architettura e limiti del parallelismo a eventi.}
+Nei processori convenzionali memoria e unità di calcolo sono spesso
+componenti distinte; il trasferimento dei dati può quindi contribuire al
+tempo e all'energia. Le architetture neuromorfiche cercano di avvicinare
+memoria e calcolo e di instradare eventi in modo sparso e asincrono. Questi
+principi, discussi nei video di Architecture All Access, non descrivono
+però ogni sistema neuromorfico: esistono architetture digitali, analogiche
+e miste, con modelli neuronali e reti di comunicazione differenti.
+
+La sparsità è vantaggiosa solo se l'attività resta effettivamente sparsa
+e se il costo di generare, instradare e accumulare gli spike non annulla il
+risparmio. Un grafo Max-Cut denso può richiedere molte interazioni; la
+mappatura può incontrare limiti di memoria sinaptica, fan-in, precisione
+dei pesi e banda di comunicazione. Con più chip vanno conteggiati anche
+comunicazione e sincronizzazione; inoltre host e acceleratore possono
+entrambi essere necessari per codificare l'istanza e decodificare la
+soluzione. Il confronto deve quindi distinguere energia del core, energia
+del dispositivo e costo end-to-end.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.86\textwidth]{neuro_vs_feed.png}
+    \caption{Confronto concettuale tra elaborazione convenzionale e rappresentazione neuromorfica a eventi, dal materiale video raccolto in \texttt{docs}. Lo schema non costituisce una misura prestazionale.}
+    \label{fig:neuromorphic-versus-conventional}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.68\textwidth]{1_neural_networks_architecture.png}
+    \caption{Schema architetturale della rete neurale riportato nel materiale video introduttivo. La figura ha funzione illustrativa e non descrive una mappatura specifica del Max-Cut.}
+    \label{fig:neural-network-architecture}
+\end{figure}
+
+\subsection{QUBO e risolutori specializzati}
+
+Una formulazione particolarmente utile per collegare
+l'ottimizzazione combinatoria ai modelli bio-ispirati è
+il problema \textit{Quadratic Unconstrained Binary
+Optimization} (QUBO).
+
+Un problema QUBO consiste nel minimizzare una funzione
+quadratica di variabili binarie:
+\[
+\min_{\boldsymbol{x}\in\{0,1\}^{n}}
+\boldsymbol{x}^{\top}Q\boldsymbol{x},
+\]
+dove $Q$ è una matrice di coefficienti reali. Il termine
+\textit{unconstrained} indica che non sono presenti vincoli
+espliciti oltre al dominio binario delle variabili; gli
+eventuali vincoli del problema originale possono essere
+incorporati nella funzione obiettivo mediante termini di
+penalità.
+
+Il Max-Cut può essere formulato direttamente come QUBO.
+Per un grafo pesato con pesi non negativi, la funzione
+obiettivo da massimizzare è
+\[
+C(\boldsymbol{x})=
+\sum_{\{i,j\}\in E}w_{ij}|x_i-x_j|.
+\]
+Per variabili binarie vale l'identità
+\[
+|x_i-x_j|=x_i+x_j-2x_i x_j.
+\]
+Di conseguenza,
+\[
+C(\boldsymbol{x})=
+\sum_{\{i,j\}\in E}
+w_{ij}(x_i+x_j-2x_i x_j).
+\]
+
+La massimizzazione di questa funzione equivale alla
+minimizzazione della sua opposta:
+\[
+\boxed{
+\min_{\boldsymbol{x}\in\{0,1\}^{n}}
+-C(\boldsymbol{x})
+}.
+\]
+La funzione ottenuta è quadratica nelle variabili binarie
+e può quindi essere rappresentata in forma QUBO.
+
+Questa formulazione è importante perché permette di
+utilizzare un'interfaccia matematica comune per differenti
+metodi di risoluzione, tra cui algoritmi classici,
+macchine di Ising, dispositivi di annealing e altri
+acceleratori specializzati.
+
+I QUBO solvers non costituiscono un singolo algoritmo,
+ma una categoria di strumenti che accettano un problema
+espresso in forma quadratica binaria e cercano una
+configurazione di basso costo. A seconda della tecnologia,
+la ricerca può basarsi su euristiche classiche, dinamiche
+stocastiche, annealing simulato o fisico, oppure altre
+tecniche specializzate.
+
+Il vantaggio principale è la possibilità di mappare il
+problema su rappresentazioni e architetture differenti.
+Il limite è che la formulazione QUBO non rende il problema
+intrinsecamente facile: la complessità dipende dall'istanza,
+dal risolutore e dalle risorse disponibili. Per un confronto
+corretto occorre inoltre considerare eventuali costi di
+conversione, trasferimento dei dati, calibrazione e
+decodifica della soluzione.
+
+\subsection{Confronto tra gli approcci}
+
+Le famiglie di metodi considerate presentano caratteristiche
+differenti e non possono essere confrontate esclusivamente
+sulla base del tempo di esecuzione o del valore finale del
+taglio.
+
+L'algoritmo di Goemans--Williamson offre una garanzia teorica
+di approssimazione, mentre le euristiche greedy privilegiano
+la semplicità e la rapidità. Il Simulated Annealing introduce
+una ricerca stocastica che consente di superare alcuni ottimi
+locali. Le reti di Hopfield e le Boltzmann Machines
+riformulano il problema in termini di dinamiche di rete e
+funzioni di energia. Le SNN aggiungono la dimensione temporale
+e una computazione basata su eventi, mentre i QUBO solvers
+forniscono un'interfaccia comune per diverse tecnologie
+di ottimizzazione.
+
+Per valutare questi metodi in modo sistematico, è utile
+considerare almeno le seguenti metriche:
+\begin{itemize}
+    \item \textbf{Qualità della soluzione}: valore del taglio
+    ottenuto e, quando disponibile, rapporto rispetto
+    all'ottimo noto o a un limite superiore;
+    \item \textbf{Tempo di esecuzione}: tempo necessario
+    per produrre una soluzione, includendo gli eventuali
+    costi di inizializzazione e trasferimento;
+    \item \textbf{Consumo energetico}: energia totale
+    necessaria per completare il calcolo, misurata in joule;
+    \item \textbf{Scalabilità}: comportamento al crescere
+    del numero di vertici e archi;
+    \item \textbf{Riproducibilità e robustezza}: variabilità
+    dei risultati tra esecuzioni e sensibilità ai parametri;
+    \item \textbf{Costo hardware}: risorse di calcolo,
+    memoria e dispositivi specializzati richiesti.
+\end{itemize}
+
+La domanda di ricerca si traduce in quattro assi di confronto. La qualità
+va misurata rispetto al valore ottimo quando noto o a un limite superiore
+esplicitamente dichiarato: per Gset, il best-known è un riferimento e non
+va presentato come ottimo certificato in tutti i casi. La convergenza va
+descritta con criteri operativi comuni (budget di tempo o iterazioni,
+criterio di arresto e andamento dell'obiettivo), perché il termine non
+implica la stessa proprietà per un metodo iterativo e per una dinamica
+fisica. Il costo computazionale deve includere preparazione, trasferimenti
+e decodifica, oltre al tempo del kernel. La scalabilità va valutata sia
+rispetto al numero di vertici sia al numero di archi, alla densità, ai
+limiti di memoria e all'eventuale partizionamento.
+
+Per l'energia occorre dichiarare il confine del sistema (solo acceleratore
+oppure host e acceleratore), la durata, il numero di ripetizioni e la
+strumentazione. Le metriche per spike o per operazione sinaptica
+caratterizzano il dispositivo, ma non sostituiscono i joule necessari a
+produrre una soluzione di qualità comparabile. Per i metodi stocastici
+vanno riportate distribuzione, media e dispersione su più semi; per tutti
+i metodi vanno specificati parametri, precisione, arresto e hardware.
+Confronti a budget diversi non permettono di attribuire gli scarti al solo
+paradigma.
+
+In particolare, per confrontare metodi convenzionali e
+neuromorfici è necessario utilizzare istanze comparabili,
+condizioni sperimentali controllate e criteri uniformi
+di misurazione energetica. Una soluzione ottenuta più
+rapidamente non è necessariamente quella che consuma
+meno energia, così come una rete con basso consumo per
+singolo evento non garantisce un consumo totale inferiore.
+
+In conclusione, lo stato dell'arte mostra come il Max-Cut
+possa essere affrontato attraverso approcci matematici,
+euristiche classiche e modelli ispirati alla computazione
+neurale. La scelta della strategia più adatta dipende
+dall'equilibrio richiesto tra qualità della soluzione,
+tempo di calcolo e risorse energetiche.
+
+Questa panoramica costituisce la base per descrivere
+l'implementazione e il protocollo sperimentale del presente
+lavoro. Gli eventuali vantaggi rispetto ai metodi di riferimento
+devono emergere dai risultati misurati e non vengono assunti
+a priori, in particolare per quanto riguarda l'efficienza energetica.
+
+\subsection{Sintesi critica e collegamento con la valutazione sperimentale}
+Le risorse video introducono in modo intuitivo impulsi, soglie, plasticità,
+memristori, comunicazione sparsa e co-localizzazione tra memoria e
+calcolo. Sono utili per motivare la ricerca; le cifre sugli incrementi di
+efficienza o velocità citate negli appunti dipendono però dal carico,
+dalla piattaforma e dal confine di misura e non si trasferiscono
+automaticamente al Max-Cut. Memristori, SNN, reti di Hopfield, macchine di
+Boltzmann e processori neuromorfici sono concetti distinti che possono
+essere combinati ma non sono sinonimi.
+
+Il repository implementa un benchmark software eseguibile su CPU e include
+un backend GPU opzionale per una parte degli algoritmi. La configurazione
+Gset qui documentata usa il backend CPU; non sono stati usati processori
+neuromorfici fisici. Di conseguenza, i risultati misurano il comportamento
+degli algoritmi e del simulatore software, non un vantaggio energetico
+dell'hardware neuromorfico. La sezione seguente descrive il protocollo
+configurato e separa i dati presenti da quelli ancora da raccogliere.
+
+\section{Implementazione e protocollo sperimentale}
+\label{sec:protocollo-sperimentale}
+
+\subsection{Software realizzato nel progetto}
+
+Il prodotto realizzato è un framework Python da riga di comando per eseguire,
+registrare e riassumere benchmark del Max-Cut. Non è soltanto una raccolta
+di notebook: i notebook leggono gli artefatti prodotti dal runner e generano
+analisi e figure. La struttura implementativa è riassunta nella
+Tabella \ref{tab:componenti-progetto}.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Componenti implementati e responsabilità nel flusso del benchmark.}
+\label{tab:componenti-progetto}
+\begin{tabular}{p{0.31\textwidth}p{0.60\textwidth}}
+\toprule
+Componente & Funzione implementata \\
+\midrule
+\texttt{src/cli.py}, \texttt{src/config/} & Comandi \texttt{validate}, \texttt{plan}, \texttt{run}, \texttt{summarize}; caricamento e validazione dei YAML. \\
+\texttt{src/experiments/runner.py} & Espansione delle combinazioni istanza--algoritmo--backend--ripetizione, derivazione dei seed, esecuzione e verifica dell'obiettivo. \\
+\texttt{src/graphs/}, \texttt{src/problems/maxcut.py} & Lettura di Gset e generazione Erdős--Rényi; modello Max-Cut su matrice di adiacenza densa o sparsa CSR, con spin $\{-1,+1\}$ e pesi con segno. \\
+\texttt{src/algorithms/}, \texttt{src/backends/} & Registro degli algoritmi e delle capacità dei backend; istanzia solver e controlla le combinazioni supportate. \\
+\texttt{src/metrics/} & Metriche per run e aggregate, monitor di tempo/memoria, progressione verso target, metriche strutturali e contatori della SNN; provider energia quando disponibili. \\
+\texttt{src/storage/} & Salvataggio della configurazione e dell'ambiente, record JSONL, riepilogo CSV e artefatti per singolo run. \\
+\texttt{notebooks/} & Analisi dei risultati salvati: confronto Gset, scalabilità e attività SNN rispetto alla struttura/densità. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Il flusso operativo parte da un YAML. \texttt{validate} controlla la
+configurazione senza eseguire solver; \texttt{plan} mostra le combinazioni
+pianificate e segnala quelle incompatibili; \texttt{run} crea una cartella
+con timestamp, esegue le ripetizioni e registra stato e risultati;
+\texttt{summarize} ricostruisce le metriche aggregate dai record grezzi.
+Per ogni run il runner conserva identificativo, istanza, algoritmo, backend,
+seed, parametri, soluzione, valore obiettivo e tempi. Ricalcola inoltre il
+valore del taglio tramite il modello canonico del problema e segnala una
+discrepanza rispetto al solver.
+
+Il modello \texttt{MaxCutProblem} accetta grafi non orientati pesati,
+controlla simmetria, assenza di auto-archi e valori finiti, e supporta
+rappresentazioni dense e sparse. Il lettore Gset usa i file locali in
+\texttt{istances/G\#/G\#.txt}, converte gli indici del dataset in indici
+Python e valida gli archi. È disponibile anche il generatore
+Erdős--Rényi usato negli esperimenti sintetici. Il runner crea una sequenza
+riproducibile di seed derivati dal seed base, dall'identificativo del grafo
+e dalla ripetizione.
+
+Il registro contiene sei algoritmi: Exact, Local Search, Simulated Annealing,
+Hopfield, Boltzmann e SNN. Il confronto Gset della configurazione 05 ne usa
+cinque e lascia fuori Exact. Il backend CPU è disponibile; il backend GPU
+è opzionale e dipende dalla disponibilità CuPy/CUDA e dalle capacità
+registrate per il solver. Il registro espone anche il target
+\texttt{neuromorphic}, ma lo marca non disponibile perché non è configurato
+alcun provider. Nel lavoro sperimentale descritto qui è stato usato solo CPU.
+
+La SNN implementata in \texttt{src/algorithms/spiking\_neural\_network.py}
+è un simulatore software CPU: associa a ogni vertice due neuroni LIF
+competitivi per codificare gli spin $+1$ e $-1$, accumula ingressi derivati
+dal campo locale di Ising e usa il superamento di soglia per decidere gli
+aggiornamenti asincroni. Il relativo monitor raccoglie spike positivi e
+negativi, firing rate normalizzato, aggiornamenti neuronali e di stato,
+eventi sinaptici e attività per sweep. Il modello è un'euristica software;
+non emula tempi di spike stocastici né costituisce un'implementazione su
+chip neuromorfico.
+
+\subsection{Obiettivo e perimetro dell'implementazione}
+
+Il benchmark confronta cinque algoritmi disponibili nel repository:
+Local Search, Simulated Annealing, Hopfield, Boltzmann e Spiking Neural
+Network (SNN). La configurazione Gset usa il backend \texttt{cpu} per tutti.
+Il codice comprende anche altri componenti e un backend GPU opzionale, ma
+non fanno parte dell'esperimento Gset descritto qui. Non è configurato né
+utilizzato un algoritmo quantistico. La SNN è simulata in software: non è
+stata misurata su hardware neuromorfico fisico.
+
+L'obiettivo è confrontare la qualità delle soluzioni e il costo osservato
+su istanze Gset, mantenendo uguali istanza, backend, numero di ripetizioni
+e limite temporale fra algoritmi. Le ripetizioni con seed diversi misurano
+la variabilità del solver sulla medesima istanza; le diverse istanze
+esplorano invece la sensibilità alla dimensione e alla struttura del grafo.
+
+\subsection{Configurazione Gset unificata}
+
+Il file \texttt{configs/paper\_experiments/05\_gset\_structure\_comparison.yaml}
+contiene il confronto comune sui grafi G1, G2, G11, G14 e G22. La tabella
+\ref{tab:gset-configurata} riassume i parametri principali dichiarati nel
+file. G1 e G2 hanno 800 vertici e 19\,176 archi; G11 e G14 hanno anch'essi
+800 vertici, ma strutture e numeri di archi differenti; G22 ha 2\,000
+vertici. Pertanto, il confronto tra istanze non isola l'effetto della sola
+densità.
+
+\begin{table}[ht]
+\centering
+\caption{Protocollo previsto dalla configurazione Gset unificata.}
+\label{tab:gset-configurata}
+\begin{tabular}{ll}
+\toprule
+Voce & Valore configurato \\
+\midrule
+Istanze & G1, G2, G11, G14, G22 \\
+Algoritmi & Local Search, Simulated Annealing, Hopfield, Boltzmann, SNN \\
+Backend & CPU \\
+Ripetizioni & 5 per combinazione istanza--algoritmo \\
+Seed base & 2026 \\
+Budget & 120 s per run, modalità wall-clock \\
+Progressione incumbent & richiesta con \texttt{capture\_progress: true} \\
+Riferimenti best-known/target & non configurati (mappa vuota) \\
+Numero pianificato & $5\times5\times5=125$ run \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+I parametri specifici dichiarati sono: 100\,000 iterazioni massime per
+Local Search; 1\,000\,000 passi, temperatura iniziale 10 e finale 0.01
+per Simulated Annealing; 1\,000\,000 iterazioni massime per Hopfield;
+1\,000\,000 passi a temperatura 1 per Boltzmann; e 1\,000 time step,
+soglia 1, decadimento di membrana 0.2, scala sinaptica 0.1 e periodo
+refrattario 1 per la SNN. Il limite wall-clock è un tetto per run, non una
+garanzia che l'algoritmo consumi tutto il budget.
+Il tetto teorico della sola configurazione 05 è quindi $125\times120$
+secondi, pari a 4 h e 10 min; l'intera sequenza 00--05 ha un tetto di circa
+7 h e 15 min secondo il riepilogo delle configurazioni. Sono stime ricavate
+dai budget massimi, non tempi di esecuzione osservati.
+
+\subsection{Struttura YAML e riproducibilità}
+
+Le configurazioni YAML del progetto specificano il nome dell'esperimento,
+seed, ripetizioni e opzioni di output; la sezione \texttt{execution}
+definisce budget e comportamento in caso di errore; \texttt{graphs}
+seleziona istanze Gset oppure generatori sintetici e i relativi parametri;
+\texttt{algorithms} elenca solver e parametri; \texttt{backends} sceglie
+CPU o un backend compatibile. La sezione opzionale \texttt{benchmark}
+abilita la storia degli incumbent e riferimenti per best-known e target.
+Le configurazioni esaminate salvano i risultati sotto \texttt{results/}.
+
+Con ambiente virtuale già installato, da PowerShell nella radice del
+repository si possono eseguire i comandi documentati dal progetto:
+\begin{verbatim}
+.\.venv\Scripts\python.exe -m cli validate --config configs\paper_experiments\05_gset_structure_comparison.yaml
+.\.venv\Scripts\python.exe -m cli plan --config configs\paper_experiments\05_gset_structure_comparison.yaml
+.\.venv\Scripts\python.exe -m cli run --config configs\paper_experiments\05_gset_structure_comparison.yaml
+\end{verbatim}
+Il progetto dichiara Python $\geq 3.11$ e $<3.15$. Le dipendenze di analisi
+includono Pandas oltre alle dipendenze principali; il notebook richiede
+inoltre Jupyter installato nell'ambiente usato per aprirlo. La directory
+risultati di un run segue il formato
+\texttt{results/<timestamp>\_<nome\_esperimento>/}; i record grezzi sono
+in \texttt{results.jsonl}, con dettagli e soluzioni nelle sottodirectory
+dei run. Per la procedura completa di installazione e la sequenza degli
+altri esperimenti si rimanda a \texttt{RUN.md} e
+\texttt{configs/paper\_experiments/README.md}.
+
+\subsection{Metriche raccolte e loro disponibilità}
+
+Il valore obiettivo memorizzato è il peso del taglio restituito dal solver.
+Per confrontare grafi con scale di peso diverse, il notebook ricalcola la
+\emph{cut fraction} come valore del taglio diviso per la somma dei valori
+assoluti dei pesi degli archi (quantità adimensionale). Il rapporto rispetto
+al best-known è un rapporto adimensionale, mentre il tempo al target è in
+secondi: entrambi richiedono valori di riferimento configurati. Nella
+configurazione 05 la mappa \texttt{references} è vuota, quindi non vanno
+interpretati come risultati disponibili.
+
+Il tempo wall-clock e il tempo CPU sono espressi in secondi; la memoria di
+picco è in byte nel record grezzo e può essere convertita in MiB per i
+grafici. L'energia fisica si esprimerebbe in joule, ma il campo nei record
+analizzati riporta stato \texttt{unavailable}. La densità del grafo è
+$2|E|/(|V|(|V|-1))$ per un grafo semplice non orientato; il grado medio,
+la distribuzione dei gradi e il numero di componenti descrivono la struttura
+e non sono valori raccolti nei record consultati.
+
+Per la SNN, il numero totale di spike è un conteggio; il firing rate è
+calcolato dal monitor come spike totali divisi per le esposizioni neuronali
+(2 per ogni aggiornamento di neurone), quindi è una frequenza normalizzata
+per esposizione, non una misura in hertz di un dispositivo fisico. Gli
+aggiornamenti dei neuroni sono un conteggio di operazioni del modello. Il
+monitor implementa inoltre eventi sinaptici totali e normalizzazioni per
+arco e aggiornamento, ma tali campi non compaiono nei record di questa
+fotografia. Non sono registrati neuroni attivi né tracce di attività per
+sweep. La configurazione usa un backend CPU seriale: comunicazione fra
+processi e overhead di sincronizzazione distribuita non sono misurati da
+questo esperimento. Anche le metriche strutturali non sono valorizzate nei
+record consultati; prima di discuterne i grafici occorre verificare o
+completare la raccolta.
+
+\subsection{Stato dei run e risultati}
+
+La cartella \texttt{results/20261127\_195412\_05\_gset\_structure\_comparison/}
+contiene tutti i 125 record previsti: 25 run per ciascuna delle cinque istanze
+G1, G2, G11, G14 e G22, con cinque ripetizioni per ognuno dei cinque algoritmi.
+Nel file \texttt{results.jsonl}, 118 run hanno stato \texttt{completed} e 7
+\texttt{time\_limit}: due Simulated Annealing e cinque SNN. Gli altri esperimenti
+00--04 non hanno cartelle di risultati in \texttt{results/}; risultano quindi
+configurati ma non eseguiti in questa raccolta.
+
+L'ambiente registrato riporta Windows 11 e Python 3.14.2; il backend è CPU e
+il modello specifico della CPU non è registrato. I notebook hanno esportato
+riepiloghi CSV e grafici. La tabella \ref{tab:risultati-macro-gset} riporta
+la media della cut fraction per istanza e poi la macro-media sulle cinque
+istanze; ogni grafo ha quindi lo stesso peso. Il runtime in tabella è la media
+dei runtime medi per istanza. La deviazione standard rappresentata dalle barre
+dei grafici macro è calcolata fra le cinque medie per istanza, non fra tutti
+i seed aggregati.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Macro-medie sulle cinque istanze Gset; cut fraction adimensionale e runtime in secondi.}
+\label{tab:risultati-macro-gset}
+\begin{tabular}{lrr}
+\toprule
+Algoritmo & Cut fraction macro-media & Runtime macro-medio (s) \\
+\midrule
+Local Search & 0.5409 & 0.260 \\
+Hopfield & 0.5412 & 0.464 \\
+Boltzmann & 0.5704 & 55.598 \\
+Simulated Annealing & 0.5738 & 178.471 \\
+SNN & 0.4945 & 41.520 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Descrittivamente, Simulated Annealing presenta la macro-media di cut fraction
+più alta in questa raccolta e anche il runtime macro-medio più elevato;
+Local Search e Hopfield hanno runtime medi molto inferiori, con cut fraction
+macro-medie vicine. La SNN ha la macro-media di qualità più bassa fra i metodi
+confrontati. Questi valori non sono un confronto di ottimi certificati:
+non è stato configurato un best-known o un target e le istanze hanno strutture
+e scale diverse. La cut fraction riduce la differenza di scala dei pesi, ma
+non rende le istanze strutturalmente equivalenti.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.92\textwidth]{../notebooks/figures/gset_comparison/all_gset_quality_cut_fraction.png}
+    \caption{Cut fraction media per algoritmo e istanza Gset. Ogni barra aggrega cinque seed e le barre di errore indicano la deviazione standard tra ripetizioni; la metrica è il taglio diviso per la somma dei valori assoluti dei pesi degli archi.}
+    \label{fig:gset-cut-fraction}
+\end{figure}
+
+La Figura \ref{fig:gset-cut-fraction} permette il confronto all'interno di
+ciascuna istanza: il valore assoluto del taglio non viene messo a confronto
+fra grafi con scale diverse. La figura mostra che le prestazioni relative
+cambiano tra le istanze e motiva la lettura congiunta dei risultati per grafo
+e della macro-media.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.86\textwidth]{../notebooks/figures/gset_comparison/all_gset_macro_quality.png}
+    \caption{Macro-media della cut fraction per algoritmo sulle istanze G1, G2, G11, G14 e G22. Ogni istanza pesa allo stesso modo; le barre di errore rappresentano la deviazione standard delle cinque medie per istanza.}
+    \label{fig:gset-macro-quality}
+\end{figure}
+
+La Figura \ref{fig:gset-macro-quality} sintetizza i cinque grafi senza
+confondere i valori grezzi del taglio. La dispersione fra istanze è ampia,
+quindi la macro-media va affiancata ai risultati separati per grafo e non
+interpretata come prestazione uniforme su tutta la famiglia Gset.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.86\textwidth]{../notebooks/figures/gset_comparison/all_gset_macro_runtime.png}
+    \caption{Runtime wall-clock medio per algoritmo: prima media sui cinque seed di ciascuna istanza, poi media delle cinque istanze. Le barre di errore mostrano la deviazione standard fra le medie per istanza; unità: secondi.}
+    \label{fig:gset-macro-runtime}
+\end{figure}
+
+La Figura \ref{fig:gset-macro-runtime} è influenzata da un run Simulated
+Annealing su G14 con stato \texttt{time\_limit} e runtime registrato di circa
+3\,298 s, molto oltre il limite YAML di 120 s. Anche un run Simulated
+Annealing su G22 supera il budget registrato. Questi record sono stati
+mantenuti nell'aggregazione; prima di usare il runtime macro come confronto
+conclusivo occorre chiarire la discrepanza tra budget e tempo registrato.
+
+\subsection{Analisi dei notebook e metriche effettivamente disponibili}
+
+Il confronto è stato prodotto con
+\texttt{notebooks/confronto\_algoritmi\_gset.ipynb}, usando
+\texttt{EXPERIMENT\_NAME\_FILTER = '05\_gset\_structure\_comparison'} e
+\texttt{GSET\_INSTANCE = None}. Il notebook esporta risultati per run,
+riepilogo per istanza e macro-riepilogo in CSV, oltre ai grafici citati.
+È presente anche \texttt{all\_gset\_quality\_vs\_runtime.png}, ma le
+annotazioni si sovrappongono e il grafico è dominato da runtime anomali;
+non è incluso fra le figure del report.
+
+La configurazione richiede \texttt{capture\_progress: true}, ma nei 125 record
+\texttt{progress\_history} è vuoto; non è quindi disponibile una curva
+anytime qualità-tempo. I riferimenti sono vuoti, perciò rapporto best-known,
+tempo al target e successo al target non sono disponibili. L'energia fisica
+ha stato \texttt{unavailable}; CPU time, utilizzo CPU e memoria di picco sono
+vuoti nei CSV del notebook. Anche densità, grado medio, distribuzione dei
+gradi e componenti connesse sono vuoti nei record analizzati.
+
+Per la SNN i record includono conteggio totale di spike, firing rate e
+aggiornamenti neuronali. Il firing rate del monitor è normalizzato per
+esposizione neuronale (due esposizioni per aggiornamento), non è espresso in
+hertz fisici. Gli eventi sinaptici, le loro normalizzazioni per arco e per
+aggiornamento, i neuroni attivi e le tracce temporali non risultano presenti
+nei risultati esportati. Il monitor della SNN imposta a zero i contatori di
+comunicazione fra processi e sincronizzazione perché l'implementazione è
+seriale; questi valori sono convenzioni del simulatore, non misure di costi
+fisici o distribuiti, e non compaiono nei record di questo esperimento.
+Le metriche mancanti non vengono presentate come risultati misurati.
+
+% TODO: indagare perché progress_history è vuoto nonostante capture_progress=true e rigenerare la curva anytime se necessario.
+% TODO: indagare il superamento del budget wall-clock nei run Simulated Annealing su G14 e G22 prima di usare i runtime come risultato conclusivo.
+% TODO: aggiungere grafici di attività SNN e struttura solo dopo aver raccolto/esportato i relativi campi.
+
+\subsection{Limiti interpretativi}
+
+Le cinque istanze Gset differiscono per dimensione, densità, pesi e struttura;
+un confronto tra esse è descrittivo e non isola causalmente una singola
+proprietà. Le ripetizioni controllano la variabilità fra seed, ma cinque
+ripetizioni restano un campione limitato. Il budget comune in secondi rende
+comparabili i run entro ogni istanza, ma il confronto fra algoritmi dipende
+anche dall'implementazione e dai parametri scelti. I risultati CPU della
+SNN non misurano consumi di silicio neuromorfico; senza misurazione fisica
+non si può dedurre un vantaggio energetico dall'attività in spike.
+
+\section{Risorse e dataset utilizzati}
+\label{sec:risorse-dataset}
+
+\subsection{Benchmark per il problema Max-Cut}
+
+Per la valutazione sperimentale degli algoritmi di
+ottimizzazione sono state considerate risorse contenenti
+istanze di benchmark per il problema Max-Cut.
+
+\begin{thebibliography}{20}
+
+\bibitem{gset}
+Y. Ye,
+\textit{Gset: Graph Collection}.
+Disponibile online:
+
+\url{https://web.stanford.edu/~yyye/yyye/Gset/}.
+
+\bibitem{maxcutbenchmark}
+0816keisuke,
+\textit{max-cut-problem-benchmark}.
+Repository GitHub.
+Disponibile online:
+
+\url{https://github.com/0816keisuke/max-cut-problem-benchmark}.
+
+\bibitem{erdosrenyi}
+\textit{Erd\H{o}s--R\'enyi model}.
+Wikipedia.
+Disponibile online:
+
+\url{https://en.wikipedia.org/wiki/Erd\H{o}s%E2%80%93R\'enyi_model}.
+
+\bibitem{erdos1959}
+P. Erd\H{o}s and A. R\'enyi,
+\textit{On Random Graphs I.},
+Publicationes Mathematicae, vol. 6, pp. 290--297, 1959.
+Disponibile online:
+
+\url{https://www.renyi.hu/~p_erdos/1959-11.pdf}.
+
+\bibitem{erdoslecture}
+\textit{Class 09: Erdos-Renyi Random Graph}.
+Lezione video.
+Disponibile online:
+
+\url{https://www.youtube.com/watch?v=XwVZ5VttrW0}.
+
+\bibitem{stanfordcs224w}
+Stanford University,
+\textit{CS224W: Machine Learning with Graphs -- Lecture 14.2:
+Erdos Renyi Random Graphs}, 2021.
+Lezione video.
+Disponibile online:
+
+\url{https://www.youtube.com/watch?v=VC43S6Thwg0}.
+
+\bibitem{goemans1995improved}
+M. X. Goemans and D. P. Williamson,
+``Improved Approximation Algorithms for Maximum Cut and Satisfiability
+Problems Using Semidefinite Programming,''
+\textit{Journal of the ACM}, vol. 42, no. 6, pp. 1115--1145, 1995.
+\url{https://doi.org/10.1145/227683.227684}.
+
+\bibitem{hopfield1982neural}
+J. J. Hopfield,
+``Neural networks and physical systems with emergent collective
+computational abilities,''
+\textit{Proceedings of the National Academy of Sciences}, vol. 79,
+no. 8, pp. 2554--2558, 1982.
+\url{https://doi.org/10.1073/pnas.79.8.2554}.
+
+\bibitem{hopfield1984neurons}
+J. J. Hopfield,
+``Neurons with graded response have collective computational properties
+like those of two-state neurons,''
+\textit{Proceedings of the National Academy of Sciences}, vol. 81,
+no. 10, pp. 3088--3092, 1984.
+\url{https://doi.org/10.1073/pnas.81.10.3088}.
+
+\bibitem{ackley1985learning}
+D. H. Ackley, G. E. Hinton, and T. J. Sejnowski,
+``A learning algorithm for Boltzmann machines,''
+\textit{Cognitive Science}, vol. 9, no. 1, pp. 147--169, 1985.
+\url{https://doi.org/10.1207/s15516709cog0901_7}.
+
+\bibitem{kirkpatrick1983optimization}
+S. Kirkpatrick, C. D. Gelatt, and M. P. Vecchi,
+``Optimization by Simulated Annealing,''
+\textit{Science}, vol. 220, no. 4598, pp. 671--680, 1983.
+\url{https://doi.org/10.1126/science.220.4598.671}.
+
+\bibitem{video_neuromorphic}
+Computerphile, ``Brain-Like (Neuromorphic) Computing''; Architecture All
+Access, ``Neuromorphic Computing, Parts 1--2''; ``Neuromorphic Chips: The
+Future of AI Computing''; e ``Neuromorphic Computing -- How the Brain-Inspired
+Technology.'' Video e appunti raccolti in \texttt{docs/videos\_notes.txt},
+consultati il 26 novembre 2026.
+
+\end{thebibliography}
+
+
+\end{document}

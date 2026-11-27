@@ -1,23 +1,47 @@
 from dataclasses import dataclass, asdict, field
-from typing import Any
+from typing import Any, Literal, Protocol
 import numpy as np
 
 
 @dataclass
 class SolveResult:
-    """
-    Standardized contract (object container) for algorithms results.
+    """Common output contract returned by every solver implementation.
+
+    ``status`` is ``completed`` when the configured stopping condition is met,
+    or ``time_limit`` when the wall-clock budget interrupts the solver. Run
+    failures are recorded by the experiment runner and do not create results.
+    Solutions use the Max-Cut spin representation ``{-1, +1}``.
     """
     algorithm: str
     hardware: str
-    solution: np.ndarray    # Found solution. In Max-Cut problem, it represents the group assigned to each node.
-    objective_value: float  # Objective function. In Max-Cut, it represents the cut-edges' weights.
-    runtime_seconds: float  # Runtime execution durantion in seconds, useful to comprare algorithms efficiency.
-    status: str             # Final execution status, "success" or "timeout".
+    solution: np.ndarray
+    objective_value: float
+    runtime_seconds: float
+    status: Literal["completed", "time_limit"]
     seed: int | None = None
-    metadata: dict[str, Any] = field(default_factory=dict)     # Additional/Optional infos about/used by the algorithm.
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         result = asdict(self)
         result["solution"] = self.solution.astype(int).tolist()
         return result
+
+
+@dataclass(frozen=True)
+class ProgressEvent:
+    """An incumbent solution event emitted while a solver is running."""
+
+    objective_value: float
+    elapsed_seconds: float
+    work_units: int | None = None
+    work_unit: str | None = None
+
+
+class ProgressObserver(Protocol):
+    """Callable observer for incumbent events, optionally filtered by target."""
+
+    target_value: float | None
+    is_complete: bool
+
+    def __call__(self, event: ProgressEvent) -> None:
+        """Consume an incumbent solution event."""

@@ -1,0 +1,54 @@
+experiment:
+  name: "02_snn_density_activity"
+  seed: 2026
+  repetitions: 5
+  output:
+    root: "results"
+    save_graph_image: false
+    save_solution: true
+    save_logs: true
+
+execution:
+  budget_mode: "wall_clock"
+  time_limit_seconds: 60
+  fail_fast: false
+
+graphs:
+  - name: "er_density_p025"
+    type: "erdos_renyi"
+    sizes: [100]
+    density: 0.025
+    weighted: false
+  - name: "er_density_p050"
+    type: "erdos_renyi"
+    sizes: [100]
+    density: 0.05
+    weighted: false
+  - name: "er_density_p100"
+    type: "erdos_renyi"
+    sizes: [100]
+    density: 0.1
+    weighted: false
+  - name: "er_density_p200"
+    type: "erdos_renyi"
+    sizes: [100]
+    density: 0.2
+    weighted: false
+  - name: "er_density_p400"
+    type: "erdos_renyi"
+    sizes: [100]
+    density: 0.4
+    weighted: false
+
+algorithms:
+  - name: "spiking_neural_network"
+    params:
+      time_steps: 500
+      threshold: 1.0
+      membrane_decay: 0.2
+      synaptic_scale: 0.1
+      refractory_steps: 1
+
+backends:
+  - name: "cpu"
+    params: {}

@@ -1,0 +1,62 @@
+experiment:
+  name: "paper_snn_activity"
+  seed: 2026
+  repetitions: 5
+  output:
+    root: "results"
+    save_graph_image: false
+    save_solution: true
+    save_logs: true
+
+execution:
+  budget_mode: "wall_clock"
+  time_limit_seconds: 120
+  fail_fast: false
+
+graphs:
+  # Experiment 1: scaling with vertices at fixed expected density.
+  - name: "er_scaling_p010"
+    type: "erdos_renyi"
+    sizes: [50, 100, 200, 400]
+    density: 0.1
+    weighted: false
+
+  # Experiment 2: vary density at fixed vertex count.
+  - name: "er_density_p005"
+    type: "erdos_renyi"
+    sizes: [100]
+    density: 0.05
+    weighted: false
+  - name: "er_density_p010"
+    type: "erdos_renyi"
+    sizes: [100]
+    density: 0.1
+    weighted: false
+  - name: "er_density_p020"
+    type: "erdos_renyi"
+    sizes: [100]
+    density: 0.2
+    weighted: false
+  - name: "er_density_p040"
+    type: "erdos_renyi"
+    sizes: [100]
+    density: 0.4
+    weighted: false
+
+  # Real Gset graphs with 800 vertices and different edge densities.
+  - name: "gset_density"
+    type: "gset"
+    instances: ["G11", "G14", "G1"]
+
+algorithms:
+  - name: "spiking_neural_network"
+    params:
+      time_steps: 300
+      threshold: 1.0
+      membrane_decay: 0.2
+      synaptic_scale: 0.1
+      refractory_steps: 1
+
+backends:
+  - name: "cpu"
+    params: {}

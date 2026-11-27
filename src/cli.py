@@ -4,6 +4,7 @@ import typer
 from config.loader import load_config
 from config.validation import validate_config
 from experiments.runner import plan_runs, execute_plan
+from experiments.summary import summarize_experiment
 from storage.results import create_experiment_dir
 
 app = typer.Typer(name="neuro-inspired-maxcut", help="Benchmark Framework for Max-Cut problem", no_args_is_help=True)
@@ -58,6 +59,16 @@ def run(config: Path = typer.Option(..., "--config", "-c", exists=True, readable
     (output_dir/"status.json").write_text(json.dumps(counts, indent=2), encoding="utf-8")
     typer.echo(f"Completed: {counts['completed']} | timeout: {counts['time_limit']} | Failed: {counts['failed']}")
     typer.echo(f"Results: {output_dir}")
+
+
+@app.command()
+def summarize(
+    experiment_dir: Path = typer.Argument(..., exists=True, file_okay=False),
+):
+    """Rebuild aggregate optimization metrics from saved raw run records."""
+    summaries = summarize_experiment(experiment_dir)
+    typer.echo(f"Aggregate groups: {len(summaries)}")
+    typer.echo(f"Aggregates: {experiment_dir / 'aggregates.csv'}")
 
 
 if __name__ == "__main__":

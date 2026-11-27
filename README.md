@@ -39,10 +39,6 @@ instances and customize graph, algorithm, and backend settings.
 - **Backends:** CPU support, plus GPU implementations for selected algorithms.
   GPU runs require a compatible CUDA setup; install with
   `python -m pip install -e ".[gpu]"`.
-- **Quantum:** QAOA is available as a classical simulator or through the
-  optional IBM Quantum provider. The simulator is not quantum hardware, and
-  hardware runs require the `quantum` extra and IBM credentials.
-
 Not every algorithm supports every backend. Use `plan` to check availability
 before running; unsupported hardware integrations are reported rather than
 silently simulated.

@@ -1,0 +1,232 @@
+Neuromorphic Computing-How The Brain-Inspired Technology | Neuromorphic Artificial Intelligence |
+link: https://youtu.be/u9pulFlavIM?si=nm_pltvPOcMvf47B
+All computer power and advances are built on top of the von neumann processor architecture.
+[inserire immagine von neumann architecture]
+Neuromorphic computing of engineering was developed by Carved Mead in 1980.
+From 2008 explosion of worldwide interest in memristive deivces which are material base memory devies with the unique property that resistencae can be programmed and subsequenyl
+remain sotre even if the devicies loses power.
+[inserire immagine neuromophic architecture]
+in 2014 introduction to a new approcach called "AHaH computing", where memory and processing are combined (such as seems for human brains).
+in 2020 Akita introduces a newuromporchi processo which they claimed uses 90 to 99 less power of CNN solutions.
+Nello stesso anno, Intel ha introdotto la propria ricerca su questi chip, il primo chiamato Loihi. [inserire sito di riferimento]
+Intel Neuoromorphic research community (INRC), benchmarked 30 to 1000 more energy efficient than cpu and gpus and x100 faster.
+Neuomorphic computer are computer the work like human brain with use NN in which neurons send independlty and this tyope of computing himitates biological systems and the information and time are contained within the signlas themselves and the
+the spiking neural networks stimulate the nautal working process via dynamic remapping of synapses stimuli the responses to spikes can be modulated to represent a range of values reather than zero or one
+and provides an analog flavour to the way the brain works.
+Neuromorphic systems can be digital or analog with the part of synapsis played by software or memristors.
+Memristors are useful for modeling importatn processes of the brain such as the ability to store and transmit information. Another benefit of memresitor is that they can also store values in a wide range and not only 0 and 1.
+that they can allow storing the differing connestion strenghts among various synapses.
+this NN allow saving energy by activating only when spiked so they dont continually consume energy because one synapsis can be connected to other 10000 and the brain has to transfer information wuickly.
+SNN can convery information in the same temporal and spatial way. Using probablistic computing which creates algorithmic approcach dealing with uncerntainy, ambiguity and contradiction in the natural world.
+Neuomorphic computing rely on NN instead of natural and ocnventional von neumann architecture.
+The memroy and processing elements are located in the same hardware.
+[Examples rosenblat NN arhictecutre and images, activation function with example, forward propagation, backpropagation]
+
+energy computer and neuromophic chip consume compared to human brain?
+IBM  truenorth: 4096 cores, 256 numerals, 1M spiking neurons, 256 synampsees, 5.5B transistors, 45 picojouleper synapse
+Intel Loihi: 24 picojoule per synapse, 70 milliwats
+Human brain: 87B neurons, 10^15 other synapses, each of one consumes 2 femtojoule. 20 watss, 1 exaFlop
+
+Biological neurons vs Silicon Neurons
+voltage: 0,1 V - 1V
+energy: 2 fj - 10 pj
+total eneryg: 10 W - 10^3 W
+
+-------------------------
+
+Brain-Like (Neuromorphic) Computing - Computerphile
+link: https://youtu.be/Qow8pIvExH4?si=pXtESmuH4oLpn-3R
+in the von neumann architecture the bottleneck is the transfer between those two units: CPU and memory.
+That's not what our brain does, we do not have a CPU separated to the memory  and a traasfer betwween them.
+Von neumann is incredibly energy hungry.
+So the key thing is why cant we co-locate?
+...
+Linearità tra dipendenza I e V (corrente e voltaggio). [inserire immagine]
+Hysteresi  loop it is what gives us memory. [allungare e specificare più nel dettaglio cosa è Hysteresi e come funziona in questo caso]
+Non linearità di dipendenza tra corrente e voltage. [inserire immagine]
+We are translating that biological computing to a solid state platform adn weve got memory.
+used just like neurons spike so neurons spike they send a potential spike
+ and that controls the that's how you learn you have what's called short-term plasticity and long-term potentiation so
+what will happen is you will have connections that last a short amount of time with this what you do is you spike you create a snapshot of where the iron
+concentration is and you remember that and then if you keep going what you can even do is to mimic long-term learning in the brain is what will happen is that
+those ions will connect and you'll have a connection um throughout the device which forms a long-term connection just
+like you form neural pathways you form pathways which are due to those atoms interacting and actually bonding all the way across the across the gap it's like
+
+-------------------------
+
+Neuromorphic Chips: The future of AI computing
+link: https://youtu.be/LxOOj-mkQV8?si=IQYm9KG0Qv8pbUfv
+chips for AI currently are GPUS (such as A100 or H100 nvidia) and ML, but requires a lot of matrix calculations
+they work best when doing the same types of operations such as matrix multiplication, pralallel processing
+several huge limitations:
+COMPUTATION:
+	- energy inefficient (thounsands MW)
+	- huge electricity costs
+	- a lot of heat
+	- environmental problem due to the carboon footprint
+MEMORY:
+	- bootleneck due to the inability to store all the information relevant for an AI model
+	- limitations in contrast to CPU
+		gpus need to get data from the computers main memory which is managed by the CPU
+		and moving data from cpu memory to gpu memory also takes time
+
+Sparse computations
+Our cognitive tasks involve sparse data, for example when looking in a messy environment, out brain focuses only on relevant features
+while ignoring most of the visual input. Same for sensory processing.
+Spiking neural networks
+12:4912 minuti e 49 secondiinstead these electric pulses have to accumulate over time until it reaches a certain threshold and once it passes
+12:5712 minuti e 57 secondithis threshold then the neuron f a pulse to the next set of neurons and then it resets back to its resting state this is
+13:0413 minuti e 4 secondicalled the action potential of the neuron but this is not how current artificial neural networks work once a node receives input the data is just
+13:1213 minuti e 12 secondiimmediately passed on to the next layer of nodes but it doesn't really use this action potential mechanism of the human brain when this type of neuron Network
+13:2113 minuti e 21 secondireceives input all the neurons activate and then fire it to the next layer and then the next layer until it reaches the output layer all of these nodes are
+13:2813 minuti e 28 seconditurned on plus it can only process one input at a time which isn't efficient and much less parallel compared to what the human brain can do so there's
+13:3613 minuti e 36 secondiactually a new type of neural network being developed called spiking neural networks these are designed to include this action potential mechanism for each
+13:4413 minuti e 44 secondineuron in the spiking neural network it needs to receive enough input to reach a certain threshold before it fires to the next set of neurons if you want to learn
+13:5313 minuti e 53 secondimore about spiking neural networks and other promising designs such as liquid neural networks
+why I'm mentioning spiking neuron networks is because some neuromorphic chips are designed specifically for spiking neural networks they encode and
+14:1014 minuti e 10 seconditransmit information as spikes or bursts of activity and this allows for much higher parallelism and much better
+14:1714 minuti e 17 secondiefficiency as you can see here not all nodes of the neural network are turned on in fact most of it remains off until
+14:2414 minuti e 24 secondiit receives some input
+this neural network and to get it to process information well we need to use these silicon chips in other words a ton
+17:4717 minuti e 47 secondiof gpus and CPUs in massive data centers and this is very power hungry they produce a lot of carbon and heat and are
+17:5517 minuti e 55 secondivery inefficient compared with the human brain so this design doesn't resemble the human brain at all right the brain is just one blob which can do all of
+18:0418 minuti e 4 secondithis the neural network the Computing the memory it's all integrated inside this one blob so why don't we design
+18:1118 minuti e 11 secondisomething that's closer to this and this finally brings us to neuromorphic chips neuromorphic chips are designed to mimic
+18:1918 minuti e 19 secondithe structure and function of the human brain even further here's a simple explanation of their physical structure a neuromorphic chip contains a large
+18:2718 minuti e 27 secondinumber of tiny electrical components that act like neurons in the brain these chips which we can refer to as
+18:3518 minuti e 35 secondiartificial neurons can process and store information unlike current computer chips which have separate parts for processing and memory as I mentioned
+18:4418 minuti e 44 secondibefore neuromorphic chips combine data processing and storage in the same physical location specifically inside
+18:5118 minuti e 51 secondieach one of these artificial neurons each neuron can both process and store information now these artificial neur
+18:5818 minuti e 58 secondineurons are interconnected by these electronic Pathways and this is similar to synapses in the brain which basically connect neurons together and transmit
+19:0719 minuti e 7 secondiinformation between neurons and in neuromorphic chips that's what these connections do as well they allow data to flow between artificial neurons now
+[immagine action potential of the neuron 13:06 min]
+[immagine di un core con neurons 24:00]
+
+-------------------------
+
+Architecture All Access: Neuromorphic Computing Part 1
+Link: https://youtu.be/6Dcs6fQglRA?si=lR2lsmJUDjxGPx5-
+Creating computers by the biology of living organisms, especially the brain
+Now to understand neuromorphic computing you first need to know a few things about biological neural networks.
+2:382 minuti e 38 secondiAll of the information processing in brains occurs in networks of neurons and similar neuron-like cells.
+2:442 minuti e 44 secondiNeurons communicate using voltage pulses or spikes that they generate at critical times.
+2:502 minuti e 50 secondiSpikes travel along a neuron's axon, or its output channel, which repeatedly split like branches of a tree until they reach connections to other neurons, called synapses.
+3:013 minuti e 1 secondoAt each synapse, an incoming spike injects a brief flow of ions into the attached compartment, or dendrite, of the destination neuron.
+3:093 minuti e 9 secondiThis causes the voltage across the dendrite surface membrane to change over time. You can think of this as charging or discharging energy.
+3:183 minuti e 18 secondiAll of the neuron's dendritic voltage changes aggregate at the center of the neuron or soma.
+[0_spikes.mp4]
+
+[neuro_vs_feed.jpg]
+
+Now conventionally, we would take a snapshot of the visual scene just like we've been doing for 150 years, and this would produce an array of numbers that encode each pixel value.
+5:135 minuti e 13 secondiThis becomes a featureless stream of data that has to be processed together in a serialized or vectorized way.
+5:205 minuti e 20 secondiBut the brain doesn't process visual information like that.
+5:245 minuti e 24 secondiDirectly at the retina spikes are produced, which encode features, not raw pixels.
+5:305 minuti e 30 secondiThese features might represent changes in texture, motion, and color.
+5:345 minuti e 34 secondiThe timing of these spikes represents the prominence of each feature.
+5:385 minuti e 38 secondiSo this gives a spatiotemporal spike pattern, or signature, that encodes the visual information.
+5:445 minuti e 44 secondiIt's the timing relationships between these spikes which is what's important.
+5:495 minuti e 49 secondiSo now this signature, this spike pattern, can be distributed to all of the 10,000 neurons quite slowly needing to preserve only the temporal relationships.
+5:595 minuti e 59 secondiEach neuron has previously learned a particular temporal signature, and based on the degree of match between the input spikes it sees and its stored signature, it may produce an output spike.
+6:106 minuti e 10 secondiThe better the match, the faster the neuron will spike.
+6:146 minuti e 14 secondiAs these neurons are starting to match and produce spikes indicating the presence of their features there's also what's called an inhibitory network of neurons.
+
+[2_optic_nerve_spikes.mp4]
+
+Conventional architecture:
++ speed
++ parallelism
+-Energy
+-Scaling(memory botltneck)
+
+Neuromorphic architecture:
+sparse, async communication
++ efficiyency
++ speeed
+
+Conventional
+-execute programmed instructions
+- stream metrices through memory and ALUs
+
+Neuoromorphic
+- Discover equilibrium states
+-Route spikes through sparse networks
+
+-------------------------
+
+Architecture All Access: Neuromorphic Computing Part 2
+Link: https://youtu.be/XWds3FIVm0U?si=HLD20w-YdL8XX6E7
+
+If we step back and look at the state of modern neuroscience and chip design, we see that we can clearly build CMOS circuits
+0:4444 secondithat replicate some of the form and functions of biological neural networks.
+0:4848 secondiPeople have been experimenting with this for over three decades, but an approach of directly copying the structure
+0:5555 secondiand circuit dynamics of biological neurons quickly runs into practical trouble.
+1:001 minutoThe design tools and manufacturing technology we're working with are simply too different from biology, specifically in terms of transistor area and wiring resources.
+1:111 minuto e 11 secondiWe are many orders of magnitude behind what evolution has achieved with its DNA-based molecular 3D self-assembly techniques.
+1:201 minuto e 20 secondiAs a chip designer, I'd love to get my hands on nature's circuit design toolbox, but those capabilities are going to be a very long time to come.
+1:281 minuto e 28 secondiOn the other hand, today's CMOS semiconductor manufacturing technology does give us some important advantages.
+Capitolo 3: Advantages of CMOS semiconductor manufacturing technology
+1:361 minuto e 36 secondiIn speed, for example, we can construct extraordinarily fast circuits compared to biological neurocircuits.
+1:421 minuto e 42 secondiWhile biology operates at milliseconds and kilohertz scales, our CMOS circuits operate at nanoseconds and gigahertz,
+1:501 minuto e 50 secondiand we can construct reliable circuits that operate precisely and deterministically.
+1:551 minuto e 55 secondiWhereas in the brain, precision and reliability come at the expense of redundancy or more neuro-resources.
+2:032 minuti e 3 secondiSo this leads us away from the idea of literally copying or exactly replicating the neural structures we find in the brain.
+2:102 minuti e 10 secondiInstead, we have to understand and adapt the underlying principles of brain computation to the design toolbox we're working with.
+Capitolo 4: Objectives in our design toolbox
+2:182 minuti e 18 secondiBut despite the different design tools, the same principles surely apply since we are targeting the same objectives,
+2:252 minuti e 25 secondiintelligently process sensory input quickly while minimizing both energy consumption and manufacturing cost.
+
+[3_sparse_async_net.mp4]
+
+One of the most fundamental is the virtue of sparse, distributed, asynchronous communication.
+2:422 minuti e 42 secondiConsider the problem of communicating the activations of a set of neurons to some downstream neuron.
+2:482 minuti e 48 secondiIf somehow only the most strongly activated neurons could asynchronously announce themselves in time,
+2:542 minuti e 54 secondithen the most important inputs can be processed quickly with minimal latency.
+2:592 minuti e 59 secondiOn the other hand, if the entire set of input neurons has to be processed as one dense matrix, which is the standard way in today's mainstream architectures,
+3:073 minuti e 7 secondithen the important inputs will get congested and delayed behind the herd of less important inputs.
+3:133 minuti e 13 secondiThis may seem obvious, but to truly exploit this principle, a hardware implementation needs to respond
+3:203 minuti e 20 secondito unpredictable neuron activations immediately, which implies extremely fine grain parallelism
+3:273 minuti e 27 secondiand neurons that asynchronously represent their activations as events in time rather than as numbers in a synchronously processed vector.
+3:353 minuti e 35 secondiThis is what biological neurons do using spikes, and it's what we aim to implement in neuromorphic chips.
+3:433 minuti e 43 secondiNow, if we turn to the problem of routing those spikes in a chip we can build, we're gonna find a clear example where we can't just copy biology.
+3:523 minuti e 52 secondiBrains use truly three-dimensional routing with tens of thousands of overlapping wires through any cross section.
+3:593 minuti e 59 secondiIn contrast, our chips, vertically, we can only stack about 20 metal layers. This is a huge wiring disadvantage.
+4:074 minuti e 7 secondiBut remember, we have an enormous speed advantage.
+4:114 minuti e 11 secondiSo what we can do is packetize the spikes and send them over shared time multiplexed horizontal wiring channels, giving us effectively many more vertical layers.
+4:214 minuti e 21 secondiThe packets can then be distributed over a routed mesh network at speeds of up to a million times faster than what biology uses for its spikes.
+4:294 minuti e 29 secondiAt those speeds, the routers can distribute thousands of spikes over the same wires in biological time scales without interference,
+4:374 minuti e 37 secondias if each neuron had its own dedicated axon wiring network as in the brain. Now, you may think this looks incredibly inefficient.
+4:464 minuti e 46 secondiSpikes sent as packets with 32 or more bits sent over bundles of wires.
+Capitolo 6: Reaching the level of efficiency and density of the brain
+4:514 minuti e 51 secondiHow could this possibly reach the level of efficiency and density in the brain? But actually, we're not that far off.
+4:584 minuti e 58 secondiThe brain's long distance wires are myelinated axons, which have a diameter of about one micron.
+5:045 minuti e 4 secondiIn modern semiconductor process technology, we can easily pack all the metal we need in a one micron strip of planar wires.
+5:125 minuti e 12 secondiSo our brain-inspired spiking interconnect is in the ballpark of biology.
+5:175 minuti e 17 secondiAnd once we have these routers, we can now connect them to neuromorphic cores that produce and consume these spikes
+5:245 minuti e 24 secondiby modeling the essential behaviors of biology's temporal spike-based neurons.
+5:295 minuti e 29 secondiEach core needs to continue to time multiplex its circuitry so it can reduce its effective area per neuron by orders of magnitude.
+5:385 minuti e 38 secondiThis way, each core with a fraction of a square millimeter can implement several thousand neurons, which actually approaches the neural density of the neocortex.
+5:465 minuti e 46 secondiBy implementing spike-based neuron models, the activity and communication levels are far lower than what you'd have on a conventional chip.
+5:545 minuti e 54 secondiThe cores send their spikes as sparse peer-to-peer distributions, leaving the routing network relatively idle compared to the buses in a conventional chip.
+6:036 minuti e 3 secondiIn this architecture, there's no off-chip memory interface that has to stay saturated with predictable vectorized memory patterns.
+6:106 minuti e 10 secondiThis all translates to lower power.
+
+
+[04_sparse_net_comp_neu_chip.mp4]
+
+-------------------------
+
+Spiking Neural Networks for More Efficient AI Algorithms
+Link: https://youtu.be/PeW-TN3P1hk?si=Ju0kPzH9BKq3qLeq
+
+neuromorphic hardware tends to:
+- rely on asynchrounous communication (for speed and scaling)
+- use spikes (for power efficiency)
+- be extremely parallel (hundreds of millions of cores)
+- target low power, realtime, dynamic operations
+
+--------
+
+Neuromorphic computing with emerging memory devices
+Link: https://youtu.be/gX9NqDuwTnA?si=IrVRGbrFMwEYiESp
+

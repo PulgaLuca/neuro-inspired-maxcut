@@ -2,7 +2,6 @@
 from dataclasses import dataclass
 
 from backends.cupy_backend import gpu_available
-from backends.ibm_quantum import quantum_available
 
 
 @dataclass(frozen=True)
@@ -14,11 +13,9 @@ class BackendCapability:
 
 _BACKENDS: dict[str, BackendCapability] = {
     "cpu": BackendCapability("cpu", True),
-    "quantum_simulator": BackendCapability("quantum_simulator", True),
     "neuromorphic": BackendCapability(
         "neuromorphic", False, "No neuromorphic provider is configured."
     ),
-    "quantum": BackendCapability("quantum", False, "No quantum provider is configured."),
 }
 
 
@@ -36,7 +33,4 @@ def get_backend(name: str) -> BackendCapability | None:
     if name == "gpu":
         available, reason = gpu_available()
         return BackendCapability("gpu", available, reason)
-    if name == "quantum":
-        available, reason = quantum_available()
-        return BackendCapability("quantum", available, reason)
     return _BACKENDS.get(name)

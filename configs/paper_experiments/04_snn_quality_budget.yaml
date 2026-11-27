@@ -1,0 +1,52 @@
+experiment:
+  name: "04_snn_quality_budget"
+  seed: 2026
+  repetitions: 5
+  output:
+    root: "results"
+    save_graph_image: false
+    save_solution: true
+    save_logs: true
+
+execution:
+  budget_mode: "wall_clock"
+  time_limit_seconds: 120
+  fail_fast: false
+
+benchmark:
+  capture_progress: true
+  references: {}
+
+graphs:
+  - name: "er_budget_p010"
+    type: "erdos_renyi"
+    sizes: [100]
+    density: 0.1
+    weighted: false
+
+algorithms:
+  - name: "spiking_neural_network"
+    params:
+      time_steps: 100
+      threshold: 1.0
+      membrane_decay: 0.2
+      synaptic_scale: 0.1
+      refractory_steps: 1
+  - name: "spiking_neural_network"
+    params:
+      time_steps: 500
+      threshold: 1.0
+      membrane_decay: 0.2
+      synaptic_scale: 0.1
+      refractory_steps: 1
+  - name: "spiking_neural_network"
+    params:
+      time_steps: 1000
+      threshold: 1.0
+      membrane_decay: 0.2
+      synaptic_scale: 0.1
+      refractory_steps: 1
+
+backends:
+  - name: "cpu"
+    params: {}

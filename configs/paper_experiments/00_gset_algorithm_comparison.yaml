@@ -1,0 +1,51 @@
+experiment:
+  name: "00_gset_algorithm_comparison"
+  seed: 99
+  repetitions: 5
+  output:
+    root: "results"
+    save_graph_image: false
+    save_solution: true
+    save_logs: true
+
+execution:
+  budget_mode: "wall_clock"
+  time_limit_seconds: 60
+  fail_fast: false
+
+benchmark:
+  capture_progress: true
+  references: {}
+
+graphs:
+  - name: "gset"
+    type: "gset"
+    instances: ["G1", "G2"]
+
+algorithms:
+  - name: "local_search"
+    params:
+      max_iterations: 100000
+  - name: "simulated_annealing"
+    params:
+      steps: 1000000
+      initial_temperature: 10.0
+      final_temperature: 0.01
+  - name: "hopfield"
+    params:
+      max_iterations: 1000000
+  - name: "boltzmann"
+    params:
+      steps: 1000000
+      temperature: 1.0
+  - name: "spiking_neural_network"
+    params:
+      time_steps: 1000
+      threshold: 1.0
+      membrane_decay: 0.2
+      synaptic_scale: 0.1
+      refractory_steps: 1
+
+backends:
+  - name: "cpu"
+    params: {}
