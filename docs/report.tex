@@ -16,6 +16,8 @@
 \usepackage{algpseudocode}
 \usepackage{tikz}
 \usepackage{pgfplots}
+\usepackage{fvextra}
+\usepackage{placeins}
 
 \graphicspath{{./}{./Architecture All Access Neuromorphic Computing Part 1/}{./Neuromorphic Chips The future of AI computing/}}
 
@@ -1927,61 +1929,23 @@ Per valutare questi metodi in modo sistematico, è utile considerare almeno le s
     memoria e dispositivi specializzati richiesti (purtroppo non disponibile).
 \end{itemize}
 
-La domanda di ricerca si traduce in quattro assi di confronto. La qualità va misurata rispetto al valore ottimo quando noto o a un limite superiore
-esplicitamente dichiarato: per Gset, il best-known è un riferimento e non va presentato come ottimo certificato in tutti i casi. La convergenza va
-descritta con criteri operativi comuni (budget di tempo o iterazioni, criterio di arresto e andamento dell'obiettivo), perché il termine non implica la stessa proprietà per un metodo iterativo e per una dinamica fisica. Il costo computazionale deve includere preparazione, trasferimenti e decodifica, oltre al tempo del kernel. La scalabilità va valutata sia rispetto al numero di vertici sia al numero di archi, alla densità, ai limiti di memoria e all'eventuale partizionamento.
-
-Per l'energia occorre dichiarare il confine del sistema (solo acceleratore oppure host e acceleratore), la durata, il numero di ripetizioni e la strumentazione. Le metriche per spike o per operazione sinaptica caratterizzano il dispositivo, ma non sostituiscono i joule necessari a produrre una soluzione di qualità comparabile. Per i metodi stocastici vanno riportate distribuzione, media e dispersione su più semi; per tutti i metodi vanno specificati parametri, precisione, arresto e hardware.
-Confronti a budget diversi non permettono di attribuire gli scarti al solo paradigma.
-
-In particolare, per confrontare metodi convenzionali e
-neuromorfici è necessario utilizzare istanze comparabili,
-condizioni sperimentali controllate e criteri uniformi
-di misurazione energetica. Una soluzione ottenuta più
-rapidamente non è necessariamente quella che consuma
-meno energia, così come una rete con basso consumo per
-singolo evento non garantisce un consumo totale inferiore.
-
-In conclusione, lo stato dell'arte mostra come il Max-Cut
-possa essere affrontato attraverso approcci matematici,
-euristiche classiche e modelli ispirati alla computazione
-neurale. La scelta della strategia più adatta dipende
+La scelta della strategia più adatta dipende
 dall'equilibrio richiesto tra qualità della soluzione,
 tempo di calcolo e risorse energetiche.
-
 Questa panoramica costituisce la base per descrivere
-l'implementazione e il protocollo sperimentale del presente
-lavoro. Gli eventuali vantaggi rispetto ai metodi di riferimento
-devono emergere dai risultati misurati e non vengono assunti
-a priori, in particolare per quanto riguarda l'efficienza energetica.
+l'implementazione e il protocollo sperimentale del presente lavoro.
 
-\subsection{Sintesi critica e collegamento con la valutazione sperimentale}
-Le risorse video introducono in modo intuitivo impulsi, soglie, plasticità,
-memristori, comunicazione sparsa e co-localizzazione tra memoria e
-calcolo. Sono utili per motivare la ricerca; le cifre sugli incrementi di
-efficienza o velocità citate negli appunti dipendono però dal carico,
-dalla piattaforma e dal confine di misura e non si trasferiscono
-automaticamente al Max-Cut. Memristori, SNN, reti di Hopfield, macchine di
-Boltzmann e processori neuromorfici sono concetti distinti che possono
-essere combinati ma non sono sinonimi.
-
-Il repository implementa un benchmark software eseguibile su CPU e include
-un backend GPU opzionale per una parte degli algoritmi. La configurazione
-Gset qui documentata usa il backend CPU; non sono stati usati processori
-neuromorfici fisici. Di conseguenza, i risultati misurano il comportamento
-degli algoritmi e del simulatore software, non un vantaggio energetico
-dell'hardware neuromorfico. La sezione seguente descrive il protocollo
-configurato e separa i dati presenti da quelli ancora da raccogliere.
+\subsection{Sintesi e valutazione sperimentale}
+Il repository implementa un benchmark software eseguibile su CPU e include un backend GPU opzionale per una parte degli algoritmi. La configurazione
+Gset qui documentata usa il backend CPU; non sono stati usati purtroppo processori neuromorfici fisici. Di conseguenza, i risultati misurano il comportamento
+degli algoritmi e del simulatore software e non, almeno attualmente, un vantaggio energetico dell'hardware neuromorfico. La sezione seguente descrive il protocollo configurato e separa i dati presenti da quelli ancora da raccogliere.
 
 \section{Implementazione e protocollo sperimentale}
 \label{sec:protocollo-sperimentale}
 
 \subsection{Software realizzato nel progetto}
 
-Il prodotto realizzato è un framework Python da riga di comando per eseguire,
-registrare e riassumere benchmark del Max-Cut. Non è soltanto una raccolta
-di notebook: i notebook leggono gli artefatti prodotti dal runner e generano
-analisi e figure. La struttura implementativa è riassunta nella
+Il prodotto realizzato è un framework Python da riga di comando per eseguire e registrare benchmark del Max-Cut. Sono presenti anche notebook che leggono gli artefatti prodotti dal runner e generano analisi e figure. La struttura implementativa è riassunta nella
 Tabella \ref{tab:componenti-progetto}.
 
 \begin{table}[ht]
@@ -1993,9 +1957,9 @@ Tabella \ref{tab:componenti-progetto}.
 \toprule
 Componente & Funzione implementata \\
 \midrule
-\texttt{src/cli.py}, \texttt{src/config/} & Comandi \texttt{validate}, \texttt{plan}, \texttt{run}, \texttt{summarize}; caricamento e validazione dei YAML. \\
+\texttt{src/cli.py}, \texttt{src/config/} & Comandi \texttt{validate}, \texttt{plan}, \texttt{run}; caricamento e validazione dei YAML. \\
 \texttt{src/experiments/runner.py} & Espansione delle combinazioni istanza--algoritmo--backend--ripetizione, derivazione dei seed, esecuzione e verifica dell'obiettivo. \\
-\texttt{src/graphs/}, \texttt{src/problems/maxcut.py} & Lettura di Gset e generazione Erdős--Rényi; modello Max-Cut su matrice di adiacenza densa o sparsa CSR, con spin $\{-1,+1\}$ e pesi con segno. \\
+\texttt{src/graphs/}, \texttt{src/problems/maxcut.py} & Lettura di Gset e generazione Erdős--Rényi; modello Max-Cut su matrice di adiacenza densa o sparsa, con spin $\{-1,+1\}$ e pesi con segno. \\
 \texttt{src/algorithms/}, \texttt{src/backends/} & Registro degli algoritmi e delle capacità dei backend; istanzia solver e controlla le combinazioni supportate. \\
 \texttt{src/metrics/} & Metriche per run e aggregate, monitor di tempo/memoria, progressione verso target, metriche strutturali e contatori della SNN; provider energia quando disponibili. \\
 \texttt{src/storage/} & Salvataggio della configurazione e dell'ambiente, record JSONL, riepilogo CSV e artefatti per singolo run. \\
@@ -2004,67 +1968,37 @@ Componente & Funzione implementata \\
 \end{tabular}
 \end{table}
 
-Il flusso operativo parte da un YAML. \texttt{validate} controlla la
-configurazione senza eseguire solver; \texttt{plan} mostra le combinazioni
-pianificate e segnala quelle incompatibili; \texttt{run} crea una cartella
-con timestamp, esegue le ripetizioni e registra stato e risultati;
-\texttt{summarize} ricostruisce le metriche aggregate dai record grezzi.
-Per ogni run il runner conserva identificativo, istanza, algoritmo, backend,
-seed, parametri, soluzione, valore obiettivo e tempi. Ricalcola inoltre il
-valore del taglio tramite il modello canonico del problema e segnala una
-discrepanza rispetto al solver.
+Il flusso operativo parte da un file di tipo YAML. 
+\begin{itemize}
+    \item \textbf{validate} controlla la
+    configurazione senza eseguire solver; 
+    \item \textbf{plan} mostra le combinazioni
+    pianificate e segnala quelle incompatibili; 
+    \item \textbf{run} crea una cartella
+    con timestamp, esegue le ripetizioni e registra stato e risultati;
+\end{itemize}
 
-Il modello \texttt{MaxCutProblem} accetta grafi non orientati pesati,
-controlla simmetria, assenza di auto-archi e valori finiti, e supporta
-rappresentazioni dense e sparse. Il lettore Gset usa i file locali in
-\texttt{istances/G\#/G\#.txt}, converte gli indici del dataset in indici
-Python e valida gli archi. È disponibile anche il generatore
-Erdős--Rényi usato negli esperimenti sintetici. Il runner crea una sequenza
-riproducibile di seed derivati dal seed base, dall'identificativo del grafo
-e dalla ripetizione.
+Per ogni run il runner conserva identificativo, istanza, algoritmo, backend, seed, parametri, soluzione, valore obiettivo e tempi. Ricalcola inoltre il valore del taglio tramite il modello canonico del problema e segnala una discrepanza rispetto al solver.
 
-Il registro contiene sei algoritmi: Exact, Local Search, Simulated Annealing,
-Hopfield, Boltzmann e SNN. Il confronto Gset della configurazione 05 ne usa
-cinque e lascia fuori Exact. Il backend CPU è disponibile; il backend GPU
-è opzionale e dipende dalla disponibilità CuPy/CUDA e dalle capacità
-registrate per il solver. Il registro espone anche il target
-\texttt{neuromorphic}, ma lo marca non disponibile perché non è configurato
-alcun provider. Nel lavoro sperimentale descritto qui è stato usato solo CPU.
+Il modello \texttt{MaxCutProblem} accetta grafi non orientati pesati, controlla simmetria, assenza di auto-archi e valori finiti, e supporta rappresentazioni dense e sparse. 
+
+Il \textbf{lettore Gset} usa i file locali in \texttt{istances/G\#/G\#.txt}, converte gli indici del dataset in indici Python e valida gli archi. È disponibile anche il generatore Erdős-Rényi (ER) usato negli esperimenti sintetici iniziali (poi non più usato in quanto si è fatto riferimento eslusivamente al benchmark Gset, il quale include già grafi di ER).
+
+Il \textbf{runner} crea una sequenza riproducibile di seed derivati dal \textbf{seed} base, dall'identificativo del grafo e dalla ripetizione.
+
+Il registro contiene sei algoritmi: \textbf{Exact, Local Search, Simulated Annealing, Hopfield, Boltzmann e SNN.} 
+
+Il \textbf{backend} \textbf{CPU} è disponibile; il \textbf{backend} \textbf{GPU} è \textbf{opzionale} e dipende dalla disponibilità CuPy/CUDA e dalle capacità registrate per il solver. Il registro espone anche il target \texttt{neuromorphic}, ma è stato marcato non disponibile perché, attualmente, non è configurato alcun provider. 
+Nel lavoro sperimentale descritto qui è stato usato \textbf{solo CPU}.
 
 La SNN implementata in \texttt{src/algorithms/spiking\_neural\_network.py}
-è un simulatore software CPU: associa a ogni vertice due neuroni LIF
-competitivi per codificare gli spin $+1$ e $-1$, accumula ingressi derivati
-dal campo locale di Ising e usa il superamento di soglia per decidere gli
-aggiornamenti asincroni. Il relativo monitor raccoglie spike positivi e
-negativi, firing rate normalizzato, aggiornamenti neuronali e di stato,
-eventi sinaptici e attività per sweep. Il modello è un'euristica software;
-non emula tempi di spike stocastici né costituisce un'implementazione su
-chip neuromorfico.
-
-\subsection{Obiettivo e perimetro dell'implementazione}
-
-Il benchmark confronta cinque algoritmi disponibili nel repository:
-Local Search, Simulated Annealing, Hopfield, Boltzmann e Spiking Neural
-Network (SNN). La configurazione Gset usa il backend \texttt{cpu} per tutti.
-Il codice comprende anche altri componenti e un backend GPU opzionale, ma
-non fanno parte dell'esperimento Gset descritto qui. Non è configurato né
-utilizzato un algoritmo quantistico. La SNN è simulata in software: non è
-stata misurata su hardware neuromorfico fisico.
-
-L'obiettivo è confrontare la qualità delle soluzioni e il costo osservato
-su istanze Gset, mantenendo uguali istanza, backend, numero di ripetizioni
-e limite temporale fra algoritmi. Le ripetizioni con seed diversi misurano
-la variabilità del solver sulla medesima istanza; le diverse istanze
-esplorano invece la sensibilità alla dimensione e alla struttura del grafo.
+è un simulatore software CPU: associa a ogni vertice due neuroni LIF per codificare gli spin $+1$ e $-1$, accumula gli ingressi derivati dal campo locale di Ising e usa il superamento di una threashold per decidere gli aggiornamenti asincroni. Il relativo monitor raccoglie spike positivi e negativi, firing rate normalizzato, aggiornamenti neurali e di stato,
+eventi sinaptici e attività per sweep. Il modello è un'euristica software. In questo caso non emula tempi di spike stocastici né costituisce un'implementazione su chip neuromorfico (possibile estensione che conseguirebbe anche l'ottenimento di spike stocastici).
 
 \subsection{Configurazione Gset unificata}
 
 Il file \texttt{configs/paper\_experiments/05\_gset\_structure\_comparison.yaml}
-contiene il confronto comune sui grafi G1, G2, G11, G14 e G22. La tabella
-\ref{tab:gset-configurata} riassume i parametri principali dichiarati nel
-file. G1 e G2 hanno 800 vertici e 19\,176 archi; G11 e G14 hanno anch'essi
-800 vertici, ma strutture e numeri di archi differenti; G22 ha 2\,000
-vertici. Pertanto, il confronto tra istanze non isola l'effetto della sola
+contiene il confronto comune sui grafi con proprietà diverse. I grafi considerati, \textit{solo per quell'esperimento}, sono G1, G2, G11, G14 e G22. La tabella \ref{tab:gset-configurata} riassume i parametri principali dichiarati nel file. G1 e G2 hanno 800 vertici e 19\,176 archi; G11 e G14 hanno anch'essi 800 vertici, ma strutture e numeri di archi differenti; G22 ha 2\,000 vertici. Pertanto, il confronto tra istanze non isola l'effetto della sola
 densità.
 
 \begin{table}[ht]
@@ -2079,111 +2013,66 @@ Istanze & G1, G2, G11, G14, G22 \\
 Algoritmi & Local Search, Simulated Annealing, Hopfield, Boltzmann, SNN \\
 Backend & CPU \\
 Ripetizioni & 5 per combinazione istanza--algoritmo \\
-Seed base & 2026 \\
 Budget & 120 s per run, modalità wall-clock \\
-Progressione incumbent & richiesta con \texttt{capture\_progress: true} \\
-Riferimenti best-known/target & non configurati (mappa vuota) \\
-Numero pianificato & $5\times5\times5=125$ run \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-I parametri specifici dichiarati sono: 100\,000 iterazioni massime per
-Local Search; 1\,000\,000 passi, temperatura iniziale 10 e finale 0.01
-per Simulated Annealing; 1\,000\,000 iterazioni massime per Hopfield;
-1\,000\,000 passi a temperatura 1 per Boltzmann; e 1\,000 time step,
-soglia 1, decadimento di membrana 0.2, scala sinaptica 0.1 e periodo
-refrattario 1 per la SNN. Il limite wall-clock è un tetto per run, non una
-garanzia che l'algoritmo consumi tutto il budget.
-Il tetto teorico della sola configurazione 05 è quindi $125\times120$
-secondi, pari a 4 h e 10 min; l'intera sequenza 00--05 ha un tetto di circa
-7 h e 15 min secondo il riepilogo delle configurazioni. Sono stime ricavate
-dai budget massimi, non tempi di esecuzione osservati.
+I parametri specifici sono: 100\,000 iterazioni massime per Local Search; 1\,000\,000 passi, temperatura iniziale 10 e finale 0.01 per Simulated Annealing; 1\,000\,000 iterazioni massime per Hopfield; 1\,000\,000 passi a temperatura 1 per Boltzmann; e 1\,000 time step,
+soglia 1, decadimento di membrana 0.2, scala sinaptica 0.1 e periodo refrattario 1 per la SNN.
+
+Si precisa che questo è solo uno dei possibile file \textbf{configuratori YAML} con cui è possibile utilizzare e avviare il benchmarking per Max-Cut con i vari algoritmi.
+Tramite i file \textbf{YAML}, è possibile \textbf{creare esperimenti totalmente personalizzabili} (ove le implementazioni le consentono, ovvero per GPU e HW Neuromorfico ancora no).
 
 \subsection{Struttura YAML e riproducibilità}
 
-Le configurazioni YAML del progetto specificano il nome dell'esperimento,
-seed, ripetizioni e opzioni di output; la sezione \texttt{execution}
-definisce budget e comportamento in caso di errore; \texttt{graphs}
-seleziona istanze Gset oppure generatori sintetici e i relativi parametri;
-\texttt{algorithms} elenca solver e parametri; \texttt{backends} sceglie
-CPU o un backend compatibile. La sezione opzionale \texttt{benchmark}
-abilita la storia degli incumbent e riferimenti per best-known e target.
-Le configurazioni esaminate salvano i risultati sotto \texttt{results/}.
+Le configurazioni YAML del progetto specificano il nome dell'esperimento, seed, ripetizioni e opzioni di output.
+\begin{itemize}
+    \item la sezione \texttt{execution}
+definisce budget e comportamento in caso di errore; 
+    \item \texttt{graphs} seleziona istanze Gset oppure generatori sintetici e i relativi parametri;
+    \item \texttt{algorithms} elenca solver e parametri; 
+    \item \texttt{backends} sceglie CPU o un backend compatibile. 
+    \item Le configurazioni esaminate salvano i risultati sotto \texttt{results/}.
+\end{itemize}
 
-Con ambiente virtuale già installato, da PowerShell nella radice del
+Con ambiente virtuale già installato (istruzioni nel file RUN.md su Github), da PowerShell nella radice del
 repository si possono eseguire i comandi documentati dal progetto:
-\begin{verbatim}
+\begin{Verbatim}[breaklines=true, breakanywhere=true]
 .\.venv\Scripts\python.exe -m cli validate --config configs\paper_experiments\05_gset_structure_comparison.yaml
 .\.venv\Scripts\python.exe -m cli plan --config configs\paper_experiments\05_gset_structure_comparison.yaml
 .\.venv\Scripts\python.exe -m cli run --config configs\paper_experiments\05_gset_structure_comparison.yaml
-\end{verbatim}
-Il progetto dichiara Python $\geq 3.11$ e $<3.15$. Le dipendenze di analisi
-includono Pandas oltre alle dipendenze principali; il notebook richiede
-inoltre Jupyter installato nell'ambiente usato per aprirlo. La directory
-risultati di un run segue il formato
-\texttt{results/<timestamp>\_<nome\_esperimento>/}; i record grezzi sono
-in \texttt{results.jsonl}, con dettagli e soluzioni nelle sottodirectory
-dei run. Per la procedura completa di installazione e la sequenza degli
-altri esperimenti si rimanda a \texttt{RUN.md} e
-\texttt{configs/paper\_experiments/README.md}.
+\end{Verbatim}
+La directory risultati di un run segue il formato
+\texttt{results/<timestamp>\_<nome\_esperimento>/}; i record grezzi sono in \texttt{results.jsonl}, con dettagli e soluzioni nelle sottodirectory
+dei run. 
+
+Per la procedura completa di installazione e la sequenza degli altri esperimenti si rimanda a \texttt{RUN.md} e \texttt{configs/paper\_experiments/README.md}.
 
 \subsection{Metriche raccolte e loro disponibilità}
 
 Il valore obiettivo memorizzato è il peso del taglio restituito dal solver.
-Per confrontare grafi con scale di peso diverse, il notebook ricalcola la
-\emph{cut fraction} come valore del taglio diviso per la somma dei valori
-assoluti dei pesi degli archi (quantità adimensionale). Il rapporto rispetto
-al best-known è un rapporto adimensionale, mentre il tempo al target è in
-secondi: entrambi richiedono valori di riferimento configurati. Nella
-configurazione 05 la mappa \texttt{references} è vuota, quindi non vanno
-interpretati come risultati disponibili.
-
-Il tempo wall-clock e il tempo CPU sono espressi in secondi; la memoria di
-picco è in byte nel record grezzo e può essere convertita in MiB per i
-grafici. L'energia fisica si esprimerebbe in joule, ma il campo nei record
-analizzati riporta stato \texttt{unavailable}. La densità del grafo è
-$2|E|/(|V|(|V|-1))$ per un grafo semplice non orientato; il grado medio,
-la distribuzione dei gradi e il numero di componenti descrivono la struttura
-e non sono valori raccolti nei record consultati.
-
-Per la SNN, il numero totale di spike è un conteggio; il firing rate è
-calcolato dal monitor come spike totali divisi per le esposizioni neuronali
-(2 per ogni aggiornamento di neurone), quindi è una frequenza normalizzata
-per esposizione, non una misura in hertz di un dispositivo fisico. Gli
-aggiornamenti dei neuroni sono un conteggio di operazioni del modello. Il
-monitor implementa inoltre eventi sinaptici totali e normalizzazioni per
-arco e aggiornamento, ma tali campi non compaiono nei record di questa
-fotografia. Non sono registrati neuroni attivi né tracce di attività per
-sweep. La configurazione usa un backend CPU seriale: comunicazione fra
-processi e overhead di sincronizzazione distribuita non sono misurati da
-questo esperimento. Anche le metriche strutturali non sono valorizzate nei
-record consultati; prima di discuterne i grafici occorre verificare o
-completare la raccolta.
+Per confrontare grafi con scale di peso diverse, il notebook ricalcola la \emph{cut fraction} come valore del taglio diviso per la somma dei valori assoluti dei pesi degli archi.
+Il tempo wall-clock e il tempo CPU sono espressi in secondi; 
+Per la SNN, il numero totale di spike è un conteggio; il firing rate è calcolato dal monitor come spike totali divisi per le esposizioni neuronali
+(2 per ogni aggiornamento di neurone), quindi è una frequenza normalizzata per esposizione. 
+Gli aggiornamenti dei neuroni sono un conteggio di operazioni del modello. Il monitor implementa inoltre eventi sinaptici totali e normalizzazioni per
+arco e aggiornamento.
 
 \subsection{Stato dei run e risultati}
 
-La cartella \texttt{results/20261127\_195412\_05\_gset\_structure\_comparison/}
-contiene tutti i 125 record previsti: 25 run per ciascuna delle cinque istanze
-G1, G2, G11, G14 e G22, con cinque ripetizioni per ognuno dei cinque algoritmi.
+E' stato predisposto, come analisi di questo esperimento, un unico sommativo run con grafi di vario tipo runnati con vari tipi di algortimi su backend CPU.
+La cartella \texttt{results/20261127\_195412\_05\_gset\_structure\_comparison/} contiene tutti i 125 record previsti: 25 run per ciascuna delle cinque istanze G1, G2, G11, G14 e G22, con cinque ripetizioni per ognuno dei cinque algoritmi.
 Nel file \texttt{results.jsonl}, 118 run hanno stato \texttt{completed} e 7
-\texttt{time\_limit}: due Simulated Annealing e cinque SNN. Gli altri esperimenti
-00--04 non hanno cartelle di risultati in \texttt{results/}; risultano quindi
-configurati ma non eseguiti in questa raccolta.
+\texttt{time\_limit}: due Simulated Annealing e cinque SNN.
 
-L'ambiente registrato riporta Windows 11 e Python 3.14.2; il backend è CPU e
-il modello specifico della CPU non è registrato. I notebook hanno esportato
-riepiloghi CSV e grafici. La tabella \ref{tab:risultati-macro-gset} riporta
-la media della cut fraction per istanza e poi la macro-media sulle cinque
-istanze; ogni grafo ha quindi lo stesso peso. Il runtime in tabella è la media
-dei runtime medi per istanza. La deviazione standard rappresentata dalle barre
-dei grafici macro è calcolata fra le cinque medie per istanza, non fra tutti
-i seed aggregati.
+La tabella \ref{tab:risultati-macro-gset} riporta
+la media della cut fraction per istanza e poi la macro-media sulle cinque istanze (ogni grafo ha quindi lo stesso peso come specificamente precedentemente). Il runtime in tabella è la media dei runtime medi per istanza.
 
 \begin{table}[ht]
 \centering
 \small
-\caption{Macro-medie sulle cinque istanze Gset; cut fraction adimensionale e runtime in secondi.}
+\caption{Macro-medie sulle cinque istanze Gset. cut fraction adimensionale e runtime in secondi.}
 \label{tab:risultati-macro-gset}
 \begin{tabular}{lrr}
 \toprule
@@ -2198,18 +2087,14 @@ SNN & 0.4945 & 41.520 \\
 \end{tabular}
 \end{table}
 
-Descrittivamente, Simulated Annealing presenta la macro-media di cut fraction
-più alta in questa raccolta e anche il runtime macro-medio più elevato;
-Local Search e Hopfield hanno runtime medi molto inferiori, con cut fraction
-macro-medie vicine. La SNN ha la macro-media di qualità più bassa fra i metodi
-confrontati. Questi valori non sono un confronto di ottimi certificati:
-non è stato configurato un best-known o un target e le istanze hanno strutture
-e scale diverse. La cut fraction riduce la differenza di scala dei pesi, ma
-non rende le istanze strutturalmente equivalenti.
+Come notabile, Simulated Annealing presenta la macro-media di cut fraction più alta in questa raccolta e anche il runtime macro-medio più elevato.
+Local Search e Hopfield hanno runtime medi molto inferiori, con cut fraction macro-medie vicine. 
+La SNN ha la macro-media di qualità più bassa fra i metodi confrontati. Questi valori non sono un confronto di ottimi certificati.
+La cut fraction riduce la differenza di scala dei pesi, ma non rende, ovviamente, le istanze strutturalmente equivalenti.
 
 \begin{figure}[ht]
     \centering
-    \includegraphics[width=0.92\textwidth]{../notebooks/figures/gset_comparison/all_gset_quality_cut_fraction.png}
+    \includegraphics[width=0.9\textwidth]{all_gset_quality_cut_fraction.png}
     \caption{Cut fraction media per algoritmo e istanza Gset. Ogni barra aggrega cinque seed e le barre di errore indicano la deviazione standard tra ripetizioni; la metrica è il taglio diviso per la somma dei valori assoluti dei pesi degli archi.}
     \label{fig:gset-cut-fraction}
 \end{figure}
@@ -2222,7 +2107,7 @@ e della macro-media.
 
 \begin{figure}[ht]
     \centering
-    \includegraphics[width=0.86\textwidth]{../notebooks/figures/gset_comparison/all_gset_macro_quality.png}
+    \includegraphics[width=0.9\textwidth]{all_gset_macro_quality.png}
     \caption{Macro-media della cut fraction per algoritmo sulle istanze G1, G2, G11, G14 e G22. Ogni istanza pesa allo stesso modo; le barre di errore rappresentano la deviazione standard delle cinque medie per istanza.}
     \label{fig:gset-macro-quality}
 \end{figure}
@@ -2234,72 +2119,15 @@ interpretata come prestazione uniforme su tutta la famiglia Gset.
 
 \begin{figure}[ht]
     \centering
-    \includegraphics[width=0.86\textwidth]{../notebooks/figures/gset_comparison/all_gset_macro_runtime.png}
+    \includegraphics[width=0.9\textwidth]{all_gset_macro_runtime.png}
     \caption{Runtime wall-clock medio per algoritmo: prima media sui cinque seed di ciascuna istanza, poi media delle cinque istanze. Le barre di errore mostrano la deviazione standard fra le medie per istanza; unità: secondi.}
     \label{fig:gset-macro-runtime}
 \end{figure}
 
 La Figura \ref{fig:gset-macro-runtime} è influenzata da un run Simulated
-Annealing su G14 con stato \texttt{time\_limit} e runtime registrato di circa
-3\,298 s, molto oltre il limite YAML di 120 s. Anche un run Simulated
-Annealing su G22 supera il budget registrato. Questi record sono stati
-mantenuti nell'aggregazione; prima di usare il runtime macro come confronto
-conclusivo occorre chiarire la discrepanza tra budget e tempo registrato.
+Annealing su G14 con stato \texttt{time\_limit} e runtime registrato di circa 3\,298 s. Anche un run Simulated Annealing su G22 supera il budget registrato. Questi record sono stati mantenuti nell'aggregazione.
 
-\subsection{Analisi dei notebook e metriche effettivamente disponibili}
-
-Il confronto è stato prodotto con
-\texttt{notebooks/confronto\_algoritmi\_gset.ipynb}, usando
-\texttt{EXPERIMENT\_NAME\_FILTER = '05\_gset\_structure\_comparison'} e
-\texttt{GSET\_INSTANCE = None}. Il notebook esporta risultati per run,
-riepilogo per istanza e macro-riepilogo in CSV, oltre ai grafici citati.
-È presente anche \texttt{all\_gset\_quality\_vs\_runtime.png}, ma le
-annotazioni si sovrappongono e il grafico è dominato da runtime anomali;
-non è incluso fra le figure del report.
-
-La configurazione richiede \texttt{capture\_progress: true}, ma nei 125 record
-\texttt{progress\_history} è vuoto; non è quindi disponibile una curva
-anytime qualità-tempo. I riferimenti sono vuoti, perciò rapporto best-known,
-tempo al target e successo al target non sono disponibili. L'energia fisica
-ha stato \texttt{unavailable}; CPU time, utilizzo CPU e memoria di picco sono
-vuoti nei CSV del notebook. Anche densità, grado medio, distribuzione dei
-gradi e componenti connesse sono vuoti nei record analizzati.
-
-Per la SNN i record includono conteggio totale di spike, firing rate e
-aggiornamenti neuronali. Il firing rate del monitor è normalizzato per
-esposizione neuronale (due esposizioni per aggiornamento), non è espresso in
-hertz fisici. Gli eventi sinaptici, le loro normalizzazioni per arco e per
-aggiornamento, i neuroni attivi e le tracce temporali non risultano presenti
-nei risultati esportati. Il monitor della SNN imposta a zero i contatori di
-comunicazione fra processi e sincronizzazione perché l'implementazione è
-seriale; questi valori sono convenzioni del simulatore, non misure di costi
-fisici o distribuiti, e non compaiono nei record di questo esperimento.
-Le metriche mancanti non vengono presentate come risultati misurati.
-
-% TODO: indagare perché progress_history è vuoto nonostante capture_progress=true e rigenerare la curva anytime se necessario.
-% TODO: indagare il superamento del budget wall-clock nei run Simulated Annealing su G14 e G22 prima di usare i runtime come risultato conclusivo.
-% TODO: aggiungere grafici di attività SNN e struttura solo dopo aver raccolto/esportato i relativi campi.
-
-\subsection{Limiti interpretativi}
-
-Le cinque istanze Gset differiscono per dimensione, densità, pesi e struttura;
-un confronto tra esse è descrittivo e non isola causalmente una singola
-proprietà. Le ripetizioni controllano la variabilità fra seed, ma cinque
-ripetizioni restano un campione limitato. Il budget comune in secondi rende
-comparabili i run entro ogni istanza, ma il confronto fra algoritmi dipende
-anche dall'implementazione e dai parametri scelti. I risultati CPU della
-SNN non misurano consumi di silicio neuromorfico; senza misurazione fisica
-non si può dedurre un vantaggio energetico dall'attività in spike.
-
-\section{Risorse e dataset utilizzati}
-\label{sec:risorse-dataset}
-
-\subsection{Benchmark per il problema Max-Cut}
-
-Per la valutazione sperimentale degli algoritmi di
-ottimizzazione sono state considerate risorse contenenti
-istanze di benchmark per il problema Max-Cut.
-
+\FloatBarrier
 \begin{thebibliography}{99}
 
 \bibitem{gset}
@@ -2307,13 +2135,6 @@ Y. Ye,
 \textit{Gset: Graph Collection}.
 Disponibile online:
 \url{https://web.stanford.edu/~yyye/yyye/Gset/}.
-
-\bibitem{maxcutbenchmark}
-0816keisuke,
-\textit{max-cut-problem-benchmark}.
-Repository GitHub.
-Disponibile online:
-\url{https://github.com/0816keisuke/max-cut-problem-benchmark}.
 
 \bibitem{erdosrenyi}
 \textit{Erd\H{o}s--R\'enyi model}.
@@ -2338,231 +2159,6 @@ Stanford University,
 Erdos Renyi Random Graphs}, 2021.
 Lezione video.
 \url{https://www.youtube.com/watch?v=VC43S6Thwg0}.
-
-\bibitem{karp1972reducibility}
-R. M. Karp,
-``Reducibility among combinatorial problems,''
-in \textit{Complexity of Computer Computations}, Plenum Press, 1972, pp. 85--103.
-
-\bibitem{garey1976some}
-M. R. Garey, D. S. Johnson, and L. Stockmeyer,
-``Some simplified NP-complete graph problems,''
-\textit{Theoretical Computer Science}, vol. 1, no. 3, pp. 237--267, 1976.
-
-\bibitem{goemans1995improved}
-M. X. Goemans and D. P. Williamson,
-``Improved Approximation Algorithms for Maximum Cut and Satisfiability
-Problems Using Semidefinite Programming,''
-\textit{Journal of the ACM}, vol. 42, no. 6, pp. 1115--1145, 1995.
-\url{https://doi.org/10.1145/227683.227684}.
-
-\bibitem{hastad2001some}
-J. H{\aa}stad,
-``Some optimal inapproximability results,''
-\textit{Journal of the ACM}, vol. 48, no. 4, pp. 798--859, 2001.
-
-\bibitem{khot2007optimal}
-S. Khot, G. Kindler, E. Mossel, and R. O'Donnell,
-``Optimal inapproximability results for MAX-CUT and other 2-variable CSPs?''
-\textit{SIAM Journal on Computing}, vol. 37, no. 1, pp. 319--357, 2007.
-
-\bibitem{hadlock1975finding}
-F. Hadlock,
-``Finding a maximum cut of a planar graph in polynomial time,''
-\textit{SIAM Journal on Computing}, vol. 4, no. 3, pp. 221--225, 1975.
-
-\bibitem{benlic2013breakout}
-U. Benlic and J.-K. Hao,
-``Breakout local search for the max-cut problem,''
-\textit{Engineering Applications of Artificial Intelligence}, vol. 26, no. 3,
-pp. 1162--1173, 2013.
-
-\bibitem{kochenberger2013solving}
-G. Kochenberger, J.-K. Hao, Z. L\"u, H. Wang, and F. Glover,
-``Solving large scale max cut problems via tabu search,''
-\textit{Journal of Heuristics}, vol. 19, no. 4, pp. 565--571, 2013.
-
-\bibitem{burer2002rank}
-S. Burer, R. D. C. Monteiro, and Y. Zhang,
-``Rank-two relaxation heuristics for max-cut and other binary quadratic programs,''
-\textit{SIAM Journal on Optimization}, vol. 12, no. 2, pp. 503--521, 2002.
-
-\bibitem{kirkpatrick1983optimization}
-S. Kirkpatrick, C. D. Gelatt, and M. P. Vecchi,
-``Optimization by Simulated Annealing,''
-\textit{Science}, vol. 220, no. 4598, pp. 671--680, 1983.
-\url{https://doi.org/10.1126/science.220.4598.671}.
-
-\bibitem{metropolis1953equation}
-N. Metropolis, A. W. Rosenbluth, M. N. Rosenbluth, A. H. Teller, and E. Teller,
-``Equation of state calculations by fast computing machines,''
-\textit{The Journal of Chemical Physics}, vol. 21, no. 6, pp. 1087--1092, 1953.
-
-\bibitem{geman1984stochastic}
-S. Geman and D. Geman,
-``Stochastic relaxation, Gibbs distributions, and the Bayesian restoration of images,''
-\textit{IEEE Transactions on Pattern Analysis and Machine Intelligence},
-vol. 6, no. 6, pp. 721--741, 1984.
-
-\bibitem{hajek1988cooling}
-B. Hajek,
-``Cooling schedules for optimal annealing,''
-\textit{Mathematics of Operations Research}, vol. 13, no. 2, pp. 311--329, 1988.
-
-\bibitem{hopfield1982neural}
-J. J. Hopfield,
-``Neural networks and physical systems with emergent collective
-computational abilities,''
-\textit{Proceedings of the National Academy of Sciences}, vol. 79,
-no. 8, pp. 2554--2558, 1982.
-\url{https://doi.org/10.1073/pnas.79.8.2554}.
-
-\bibitem{hopfield1984neurons}
-J. J. Hopfield,
-``Neurons with graded response have collective computational properties
-like those of two-state neurons,''
-\textit{Proceedings of the National Academy of Sciences}, vol. 81,
-no. 10, pp. 3088--3092, 1984.
-\url{https://doi.org/10.1073/pnas.81.10.3088}.
-
-\bibitem{hopfieldtank1985neural}
-J. J. Hopfield and D. W. Tank,
-```Neural' computation of decisions in optimization problems,''
-\textit{Biological Cybernetics}, vol. 52, pp. 141--152, 1985.
-
-\bibitem{goles1981periodic}
-E. Goles and J. Olivos,
-``Periodic behaviour of generalized threshold functions,''
-\textit{Discrete Mathematics}, vol. 30, no. 2, pp. 187--189, 1980.
-
-\bibitem{ackley1985learning}
-D. H. Ackley, G. E. Hinton, and T. J. Sejnowski,
-``A learning algorithm for Boltzmann machines,''
-\textit{Cognitive Science}, vol. 9, no. 1, pp. 147--169, 1985.
-\url{https://doi.org/10.1207/s15516709cog0901_7}.
-
-\bibitem{buesing2011neural}
-L. Buesing, J. Bill, B. Nessler, and W. Maass,
-``Neural dynamics as sampling: a model for stochastic computation in
-recurrent networks of spiking neurons,''
-\textit{PLoS Computational Biology}, vol. 7, no. 11, e1002211, 2011.
-
-\bibitem{gerstner2014neuronal}
-W. Gerstner, W. M. Kistler, R. Naud, and L. Paninski,
-\textit{Neuronal Dynamics: From Single Neurons to Networks and Models of Cognition},
-Cambridge University Press, 2014.
-
-\bibitem{rosenblatt1958perceptron}
-F. Rosenblatt,
-``The perceptron: a probabilistic model for information storage and organization
-in the brain,''
-\textit{Psychological Review}, vol. 65, no. 6, pp. 386--408, 1958.
-
-\bibitem{neftci2019surrogate}
-E. O. Neftci, H. Mostafa, and F. Zenke,
-``Surrogate gradient learning in spiking neural networks,''
-\textit{IEEE Signal Processing Magazine}, vol. 36, no. 6, pp. 51--63, 2019.
-
-\bibitem{mead1990neuromorphic}
-C. Mead,
-``Neuromorphic electronic systems,''
-\textit{Proceedings of the IEEE}, vol. 78, no. 10, pp. 1629--1636, 1990.
-
-\bibitem{chua1971memristor}
-L. O. Chua,
-``Memristor---the missing circuit element,''
-\textit{IEEE Transactions on Circuit Theory}, vol. 18, no. 5, pp. 507--519, 1971.
-
-\bibitem{strukov2008missing}
-D. B. Strukov, G. S. Snider, D. R. Stewart, and R. S. Williams,
-``The missing memristor found,''
-\textit{Nature}, vol. 453, pp. 80--83, 2008.
-
-\bibitem{sebastian2020memory}
-A. Sebastian, M. Le Gallo, R. Khaddam-Aljameh, and E. Eleftheriou,
-``Memory devices and applications for in-memory computing,''
-\textit{Nature Nanotechnology}, vol. 15, pp. 529--544, 2020.
-
-\bibitem{horowitz2014computing}
-M. Horowitz,
-``Computing's energy problem (and what we can do about it),''
-in \textit{IEEE International Solid-State Circuits Conference (ISSCC)}, 2014, pp. 10--14.
-
-\bibitem{merolla2014million}
-P. A. Merolla \textit{et al.},
-``A million spiking-neuron integrated circuit with a scalable communication
-network and interface,''
-\textit{Science}, vol. 345, no. 6197, pp. 668--673, 2014.
-\url{https://doi.org/10.1126/science.1254642}.
-
-\bibitem{akopyan2015truenorth}
-F. Akopyan \textit{et al.},
-``TrueNorth: Design and tool flow of a 65 mW 1 million neuron programmable
-neurosynaptic chip,''
-\textit{IEEE Transactions on Computer-Aided Design of Integrated Circuits and
-Systems}, vol. 34, no. 10, pp. 1537--1557, 2015.
-
-\bibitem{davies2018loihi}
-M. Davies \textit{et al.},
-``Loihi: A neuromorphic manycore processor with on-chip learning,''
-\textit{IEEE Micro}, vol. 38, no. 1, pp. 82--99, 2018.
-
-\bibitem{davies2021advancing}
-M. Davies, A. Wild, G. Orchard, Y. Sandamirskaya, G. A. Fonseca Guerra, P. Joshi,
-P. Plank, and S. R. Risbud,
-``Advancing neuromorphic computing with Loihi: A survey of results and outlook,''
-\textit{Proceedings of the IEEE}, vol. 109, no. 5, pp. 911--934, 2021.
-
-\bibitem{azevedo2009equal}
-F. A. C. Azevedo \textit{et al.},
-``Equal numbers of neuronal and nonneuronal cells make the human brain an
-isometrically scaled-up primate brain,''
-\textit{Journal of Comparative Neurology}, vol. 513, no. 5, pp. 532--541, 2009.
-
-\bibitem{cai2020power}
-F. Cai, S. Kumar, T. Van Vaerenbergh \textit{et al.},
-``Power-efficient combinatorial optimization using intrinsic noise in memristor
-Hopfield neural networks,''
-\textit{Nature Electronics}, vol. 3, pp. 409--418, 2020.
-\url{https://doi.org/10.1038/s41928-020-0436-6}.
-
-\bibitem{theilman2023stochastic}
-B. H. Theilman, Y. Wang, O. Parekh, W. Severa, J. D. Smith, and J. B. Aimone,
-``Stochastic neuromorphic circuits for solving MAXCUT,''
-in \textit{IEEE International Parallel and Distributed Processing Symposium
-(IPDPS)}, 2023, pp. 779--787. Preprint: arXiv:2210.02588.
-
-\bibitem{inagaki2016coherent}
-T. Inagaki \textit{et al.},
-``A coherent Ising machine for 2000-node optimization problems,''
-\textit{Science}, vol. 354, no. 6312, pp. 603--606, 2016.
-
-\bibitem{goto2019combinatorial}
-H. Goto, K. Tatsumura, and A. R. Dixon,
-``Combinatorial optimization by simulating adiabatic bifurcations in nonlinear
-Hamiltonian systems,''
-\textit{Science Advances}, vol. 5, no. 4, eaav2372, 2019.
-
-\bibitem{aramon2019physics}
-M. Aramon \textit{et al.},
-``Physics-inspired optimization for quadratic unconstrained problems using a
-digital annealer,''
-\textit{Frontiers in Physics}, vol. 7, art. 48, 2019.
-
-\bibitem{farhi2014quantum}
-E. Farhi, J. Goldstone, and S. Gutmann,
-``A quantum approximate optimization algorithm,''
-arXiv:1411.4028, 2014.
-
-\bibitem{ronnow2014defining}
-T. F. R{\o}nnow \textit{et al.},
-``Defining and detecting quantum speedup,''
-\textit{Science}, vol. 345, no. 6195, pp. 420--424, 2014.
-
-\bibitem{dolan2002benchmarking}
-E. D. Dolan and J. J. Mor\'e,
-``Benchmarking optimization software with performance profiles,''
-\textit{Mathematical Programming}, vol. 91, pp. 201--213, 2002.
 
 \bibitem{video_aaa1}
 Architecture All Access, ``Neuromorphic Computing, Part 1.''
