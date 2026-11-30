@@ -104,6 +104,8 @@ this neural network and to get it to process information well we need to use the
 
 -------------------------
 
+https://youtu.be/6Dcs6fQglRA?si=mlFxcrDQbr7O-NKW
+
 Architecture All Access: Neuromorphic Computing Part 1
 Link: https://youtu.be/6Dcs6fQglRA?si=lR2lsmJUDjxGPx5-
 Creating computers by the biology of living organisms, especially the brain
@@ -229,4 +231,7 @@ neuromorphic hardware tends to:
 
 Neuromorphic computing with emerging memory devices
 Link: https://youtu.be/gX9NqDuwTnA?si=IrVRGbrFMwEYiESp
+
+
+
 

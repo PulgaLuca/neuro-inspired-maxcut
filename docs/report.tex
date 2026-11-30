@@ -12,6 +12,10 @@
 \usepackage{url}
 \usepackage{hyperref}
 \usepackage{booktabs}
+\usepackage{tikz}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usepackage{pgfplots}
 
 \graphicspath{{./}{./Architecture All Access Neuromorphic Computing Part 1/}{./Neuromorphic Chips The future of AI computing/}}
 
@@ -57,29 +61,33 @@
 
 \section{Introduzione}
 
-Il problema del Max-Cut costituisce un caso di studio utile per confrontare
-strategie di ottimizzazione molto diverse: algoritmi classici, modelli
-neurali ricorrenti, dinamiche stocastiche e reti a impulsi eseguite in
-software o su hardware neuromorfico. La domanda guida di questo lavoro è:
+Il problema del Max-Cut costituisce un caso di studio utile per confrontare strategie di ottimizzazione molto diverse tra loro come algoritmi classici, reti neurali ricorrenti, dinamiche stocastiche e reti a impulsi (SNN, spiking neural networks) eseguite in software o su hardware neuromorfico. 
+
+La domanda "guida" di questo report vuole essere:
 \emph{come si confrontano i diversi paradigmi neuromorfici con gli
-algoritmi convenzionali per qualità della soluzione, convergenza, costo
-computazionale e scalabilità sul benchmark Gset?}
+algoritmi convenzionali per qualità della soluzione, convergenza, costo computazionale e scalabilità sul benchmark Gset?}
 
-La domanda richiede di separare proprietà spesso confuse nella divulgazione.
-Una rete ispirata al cervello non è automaticamente un sistema neuromorfico;
-una SNN simulata su CPU non misura i vantaggi energetici di un chip a eventi;
-e un basso costo per singolo spike non determina da solo l'energia totale
-per risolvere un'istanza. Analogamente, il parallelismo dell'hardware non
-implica una migliore qualità del taglio né una convergenza garantita.
-Questo rapporto definisce i modelli e le ipotesi e documenta inoltre l'implementazione, il protocollo di benchmark e lo stato dei run disponibili. I risultati sono interpretati solo nei limiti dei dati effettivamente raccolti.
+La divulgazione sul calcolo neuromorfico tende a sovrapporre concetti che è invece necessario separare. Infatti, esistono reti neurali ispirate al cervello che possono essere simulate via software oppure anche su sistemi neuromorfici reali.
+In questo report, non sono stati eseguiti test su hardware neuromorfico reale, in quanto esistono pochissimi provider in grado di fornire accesso tramite cloud; uno tra questi Intel con il suo chip Loihi 2, ma richiede un accesso tramite gruppi universitari.
+I risultati sono interpretati solo nei limiti dei dati effettivamente raccolti.
 
-La trattazione combina la formulazione matematica del problema, i metodi
-di riferimento e i principi architetturali presentati nelle risorse video
-raccolte in \texttt{docs/videos\_notes.txt} \cite{video_neuromorphic}.
-Le affermazioni quantitative
-sull'efficienza dei dispositivi sono considerate dipendenti dal carico,
-dalla piattaforma e dal perimetro della misura, e non vengono assunte come
-garanzie generali.
+La trattazione combina la formulazione matematica del problema, i metodi di riferimento e i principi architetturali presentati nelle risorse grafiche e dettagli tecnici riportati successivamente.
+Le affermazioni quantitative sull'efficienza dei dispositivi sono considerate dipendenti dal carico, dalla piattaforma (nel nostro caso solamente CPU, ma facilmente estendibile su GPU e hardware neuromorfico) e dal perimetro della misura e non vengono assunte come garanzie generali.
+
+\paragraph{Obiettivi e perimetro dell'esperimento}
+Il presente documento ha scopo teorico di fissare le definizioni, i modelli e le ipotesi su cui si baserà il confronto sperimentale, i cui risultati (esecuzioni su CPU, GPU e implementazioni neuromorfiche) saranno inseriti
+a posteriori nella Sezione "\textbf{Risultati}". In particolare:
+\begin{itemize}
+    \item formalizza il Max-Cut, le sue formulazioni equivalenti (variabili binarie, spin di Ising, QUBO) e la sua complessità;    
+    \item descrive le istanze di test, sia il benchmark Gset sia i grafi casuali di Erdős-Rényi (in realtà quest'ultimi integrati già in Gset, sono stati oggetto solo di un primo step dell'esperimento);
+    \item presenta gli algoritmi classici di riferimento, con le relative garanzie teoriche e le considerazioni di parallelizzazione su GPU;
+    \item sintetizzazione di alcuni dei principi del calcolo
+    neuromorfico emersi dalle risorse raccolte;
+    \item mostra come reti di Hopfield, macchine di Boltzmann, SNN stocastiche, si collocano in un'unica "cornice matematica";
+    \item definisce metriche, protocollo di misura e ipotesi di ricerca da verificare.
+\end{itemize}
+
+\newpage
 
 \section{Contesto: l'ottimizzazione combinatoria}
 
@@ -140,11 +148,11 @@ dove $|\delta(S)|$ indica la cardinalità dell'insieme degli archi tagliati.
 
 Questa formulazione corrisponde al caso di un grafo non pesato, nel quale ogni arco contribuisce in maniera identica al valore del taglio. Il problema consiste, pertanto, nell'individuare una partizione dei vertici che massimizzi il numero di archi aventi gli estremi in sottoinsiemi differenti.
 
-Una formulazione più generale del problema considera invece grafi non orientati e pesati, nei quali a ciascun arco è associato un peso che ne rappresenta l'importanza relativa. In questo caso, l'obiettivo non è più massimizzare necessariamente il numero degli archi tagliati, bensì la somma dei rispettivi pesi.
+Una formulazione più generale del problema considera invece grafi non orientati e pesati, nei quali a ciascun arco è associato un peso che ne rappresenta l'importanza relativa. In questo caso, l'obiettivo non è più massimizzare necessariamente il numero degli archi tagliati ma la somma dei rispettivi pesi.
 
 \subsection{Formulazione del Max-Cut pesato}
 
-Nel presente elaborato si prende in considerazione la variante pesata del problema Max-Cut. Si considera pertanto un grafo non orientato e pesato
+Si considera pertanto un grafo non orientato e pesato
 \[G=(V,E,W)\]
 dove $W$ rappresenta l'insieme dei pesi associati agli archi. A ciascun arco $\{i,j\}\in E$ è associato un peso non negativo $w_{ij}\geq 0$.
 
@@ -188,15 +196,6 @@ Nel caso pesato, considerato in questo elaborato, ciascun termine viene moltipli
 dove $x=(x_1,\ldots,x_n)$ è il vettore delle variabili decisionali.
 
 La funzione obiettivo assegna a ciascun arco il proprio peso quando i suoi estremi appartengono a sottoinsiemi differenti, mentre assegna un contributo nullo quando i due vertici appartengono allo stesso sottoinsieme. Il problema consiste dunque nel determinare l'assegnazione delle variabili binarie che massimizza la somma dei pesi degli archi tagliati.
-
-Riassumendo dunque:
-\begin{itemize}
-    \item la formulazione non pesata massimizza il numero di archi che attraversano il taglio;
-    \item la variante pesata massimizza la somma dei loro pesi.
-\end{itemize}
-
-Quest'ultima costituisce il modello di riferimento adottato nel presente elaborato.
-
 
 \subsection{Rappresentazione del grafo mediante matrice di adiacenza}
 
@@ -244,7 +243,7 @@ La matrice evidenzia la simmetria del grafo e consente di ricavare direttamente 
 
 È importante osservare che, per un grafo non orientato, ogni arco compare due volte nella matrice, una per ciascuna combinazione degli indici. Di conseguenza, se si utilizza l'intera matrice di adiacenza nella funzione obiettivo, è necessario introdurre un fattore $1/2$ per evitare di contare ogni arco due volte. La formulazione equivalente è
 \[
-\boxed{
+{
 \max_{x \in \{0,1\}^n}
 \frac{1}{2}
 \sum_{i=1}^{n}
@@ -286,13 +285,6 @@ fornita una partizione dei vertici, è possibile contare in tempo
 polinomiale gli archi che attraversano il taglio e verificare se
 il loro numero è almeno $K$.
 
-Inoltre, il Max-Cut decisionale è NP-completo per grafi generali.
-La NP-difficoltà può essere dimostrata mediante una riduzione
-polinomiale da un problema noto come NP-completo, ad esempio
-\textit{NAE-3SAT} (Not-All-Equal 3-SAT), utilizzando una costruzione
-che preservi la risposta all'istanza decisionale. Di conseguenza,
-la versione di ottimizzazione del Max-Cut è NP-hard.
-
 Questa classificazione non implica che ogni istanza del problema
 sia difficile da risolvere. Significa, piuttosto, che non è noto
 un algoritmo capace di risolvere tutte le istanze generali in
@@ -301,55 +293,57 @@ algoritmo non esiste.
 
 È inoltre importante precisare che il Max-Cut non è intrattabile
 in ogni sua variante: alcune classi particolari di grafi ammettono
-algoritmi più efficienti. La difficoltà computazionale descritta
-riguarda la formulazione generale del problema.
+algoritmi più efficienti (ad esempio i grafi planari, per i quali il
+Max-Cut è risolvibile in tempo polinomiale e i grafi bipartiti, in cui il taglio massimo contiene tutti gli archi). La difficoltà computazionale descritta riguarda la formulazione generale del problema.
+
+\newpage
 
 \section{Generazione delle istanze del problema Max-Cut}
 
 La valutazione degli algoritmi di ottimizzazione richiede la
-disponibilità di istanze di test che consentano di analizzare
+disponibilità di istanze di grafi test che consentano di analizzare
 il comportamento dei diversi metodi al variare delle
 caratteristiche e delle dimensioni del problema.
 
 Nel caso del Max-Cut, un'istanza è rappresentata da un grafo
 non orientato, eventualmente pesato, sul quale viene applicata
-la funzione obiettivo definita nelle sezioni precedenti.
+la funzione obiettivo definita nella sezione precedente.
 Le istanze possono essere ottenute mediante benchmark
 predefiniti oppure attraverso modelli di generazione casuale.
 
 Nel presente lavoro si considerano due possibili sorgenti
 di grafi: le istanze appartenenti alla raccolta GSET e i
-grafi generati mediante il modello di Erd\H{o}s--R\'enyi.
-Le due modalità consentono di studiare il comportamento
-degli algoritmi su problemi con caratteristiche differenti.
+grafi generati mediante il modello di Erd\H{o}s-R\'enyi (di cui le istanze generate attraverso quest'ultimo modello già integrate in alcune istanze della raccolta GSET).
 
 \subsection{Istanze di benchmark GSET}
 
 GSET è una raccolta di istanze utilizzate come benchmark
 per la valutazione di algoritmi dedicati al problema Max-Cut.
-A differenza di un generatore casuale, una raccolta di
-benchmark mette a disposizione grafi specifici, che possono
-essere utilizzati per confrontare i risultati ottenuti
-da differenti metodi di risoluzione.
+Una raccolta di benchmark, come nel nostro caso, mette a disposizione grafi specifici, che possono essere utilizzati per confrontare i risultati ottenuti da differenti metodi di risoluzione.
 
 Il confronto tra algoritmi richiede di registrare per ogni
 istanza il numero di vertici, il numero di archi, la densità,
 la distribuzione dei pesi e il valore di riferimento adottato.
 I valori best-known pubblicati sono utili per calcolare uno
-scarto relativo, ma non costituiscono necessariamente una
-certificazione dell'ottimo globale. Le istanze presenti nella
-raccolta Gset sono quindi benchmark di riferimento, non una
-classe uniforme: struttura e dimensione possono influenzare
+scarto relativo (non costituiscono necessariamente una
+certificazione dell'ottimo globale). 
+Conseguentemente, le proprietà di \textit{struttura} e \textit{dimensione} possono influenzare
 in modo diverso le famiglie di algoritmi \cite{gset}.
+Le famiglie principali sono:
+\begin{itemize}
+    \item \textbf{grafi casuali} (stile Erdős-Rényi) con pesi $+1$ oppure $\pm1$,
+    a densità bassa o moderata (ad esempio G1-G5: $n=800$, $19\,176$ archi; G22-G26: $n=2000$, $19\,990$ archi);
+    \item \textbf{reticoli toroidali bidimensionali} (grado 4 per ogni vertice)
+    con pesi $\pm1$, (ad esempio G11-G13 con $n=800$, e G81 con $n=20\,000$ e $40\,000$ archi);
+    \item \textbf{grafi ``planari''}, con pesi $+1$ oppure $\pm1$ (ad esempio G14: $n=800$,
+    $4694$ archi);
+    \item \textbf{grafi sparsi irregolari} con pochi vertici di grado molto
+    elevato (ad esempio G64: $n=7000$, $41\,459$ archi).
+\end{itemize}
 
-Nel progetto, le istanze selezionate vengono caricate e
-convertite nella rappresentazione dati richiesta
-dall'implementazione del Max-Cut. Le modalità effettive
-di caricamento e conversione dipendono dal formato dei
-file e dalle interfacce previste dal codice.
 
 \subsection{Generazione casuale mediante il modello
-di Erd\H{o}s--R\'enyi}
+di Erd\H{o}s-R\'enyi}
 
 Un approccio alternativo alla generazione di istanze
 per il problema del Max-Cut consiste nell'utilizzare
@@ -361,9 +355,9 @@ ciascuna coppia di vertici distinti sia collegata
 da un arco.
 
 Pi\`u precisamente, $G(n,p)$ descrive un modello
-di generazione di grafi semplici non orientati:
+di generazione di grafi semplici non orientati, ovvero in cui non
 non sono ammessi cappi, ossia archi che collegano
-un vertice a se stesso, n\'e archi multipli tra
+un vertice a sè stesso, n\'e archi multipli tra
 la stessa coppia di vertici. La presenza di ogni
 arco viene determinata indipendentemente da quella
 di tutti gli altri archi, mantenendo costante la
@@ -758,7 +752,7 @@ attesa, non necessariamente quella osservata
 in ogni singola realizzazione.
 
 Quando $p$ \`e piccolo, gli archi sono relativamente
-rari e il grafo tende a essere sparso. Quando
+rari, dunque sparsi e il grafo tende a essere conseguentemte sparso. Quando
 $p$ aumenta, cresce il numero atteso di archi
 e aumenta anche il grado medio dei vertici.
 Per $p=0$ si ottiene sempre il grafo vuoto,
@@ -770,97 +764,7 @@ tutte le propriet\`a strutturali del grafo.
 Due grafi con lo stesso numero di archi possono
 avere disposizioni dei collegamenti molto diverse
 e, di conseguenza, differenti componenti connesse.
-
-\subsubsection{Componenti connesse e struttura del grafo}
-
-Un cammino tra due vertici \`e una successione
-di vertici consecutivi collegati da archi.
-Un grafo si dice connesso se esiste un cammino
-tra ogni coppia di vertici.
-
-Una componente connessa \`e un insieme massimale
-di vertici tale che ogni coppia di vertici
-dell'insieme sia collegata da un cammino.
-La massimalit\`a implica che non sia possibile
-aggiungere alla componente un altro vertice
-del grafo mantenendo questa propriet\`a.
-
-Se il grafo contiene pi\`u componenti connesse,
-non esiste alcun cammino che colleghi vertici
-appartenenti a componenti differenti. Un vertice
-isolato, ossia privo di archi incidenti, costituisce
-una componente connessa formata da un solo vertice.
-
-La struttura delle componenti connesse evolve
-al crescere di $p$. Per interpretare
-correttamente questo fenomeno, \`e utile
-considerare il grado medio atteso
-\[
-    {
-        \mathbb{E}[d(v)]=(n-1)p
-    }.
-\]
-
-Indichiamo tale quantit\`a con $c$, ossia
-\[
-    c=(n-1)p.
-\]
-Quando $n$ \`e grande, si pu\`o anche scrivere
-approssimativamente $c\approx np$.
-
-Il grado medio fornisce un'indicazione del numero
-di collegamenti che ci si aspetta per ciascun
-vertice. Non determina da solo la struttura
-completa del grafo, ma consente di individuare
-alcune soglie fondamentali per l'evoluzione
-delle componenti.
-
-\begin{itemize}
-    \item \textbf{regime molto sparso.}
-    Quando $p$ \`e molto piccolo, la maggior parte
-    dei vertici ha pochi vicini e il grafo presenta
-    tipicamente molte componenti di dimensioni
-    ridotte, oltre a possibili vertici isolati.
-
-    \item \textbf{comparsa della componente gigante.}
-    Quando $p$ cresce fino all'ordine di $1/n$,
-    il numero medio di vicini diventa dell'ordine
-    dell'unit\`a. In prossimit\`a di questa scala
-    si verifica una transizione strutturale:
-    per $p\approx 1/n$, corrispondente a un grado
-    medio prossimo a uno, inizia a emergere una
-    componente connessa di dimensione macroscopica.
-
-    \item \textbf{regime supercritico.}
-    Se $p=c/n$, con $c>1$ costante, e $n$ cresce,
-    esiste con alta probabilit\`a una componente
-    gigante contenente una frazione positiva
-    dei vertici. Le altre componenti hanno,
-    con alta probabilit\`a, dimensioni molto
-    inferiori a quella della componente gigante.
-
-    \item \textbf{ccomparsa dei vertici isolati.}
-    Aumentando ulteriormente $p$, diminuisce
-    la probabilit\`a che un vertice sia privo
-    di collegamenti. Per un vertice fissato,
-    tale probabilit\`a \`e
-    \[
-        \mathbb{P}(d(v)=0)=(1-p)^{n-1}.
-    \]
-    La scomparsa di tutti i vertici isolati
-    si verifica, in senso asintotico, quando
-    $p$ raggiunge la scala $\log(n)/n$.
-
-    \item \textbf{connessione dell'intero grafo.}
-    Per probabilit\`a di collegamento sufficientemente
-    elevate, il grafo diventa connesso con alta
-    probabilit\`a. La soglia asintotica della
-    connessione \`e
-    \[
-        p\approx\frac{\log n}{n}.
-    \]
-\end{itemize}
-
+    
 \subsubsection{Riproducibilit\`a degli esperimenti.}
 
 Poich\'e la generazione dipende da decisioni
@@ -895,42 +799,34 @@ algoritmi di ottimizzazione.
 
 La distribuzione del numero di archi, dei gradi
 e delle componenti connesse permette di descrivere
-le caratteristiche strutturali delle istanze.
+le caratteristiche strutturali di ogni istanza.
 Ad esempio, un grafo costituito da molte componenti
 disconnesse presenta una struttura diversa da
-quella di un grafo connesso e denso. Nel Max-Cut,
-le componenti disconnesse possono essere trattate
-separatamente, poich\'e non esistono archi che
-colleghino vertici appartenenti a componenti
-differenti.
+quella di un grafo connesso e denso.
 
 Occorre infine distinguere la generazione della
 struttura del grafo dall'assegnazione dei pesi.
 Il modello $G(n,p)$ stabilisce quali archi sono
 presenti, ma non assegna loro automaticamente
-un peso. Per costruire istanze del Max-Cut pesato sarebbe quindi necessario specificare una procedura
-aggiuntiva, assegnando ad ogni arco
-presente un peso (magari estratto da una distribuzione
-uniforme su un intervallo prefissato).
+un peso.
+
+\newpage
 
 \section{Algoritmi di risoluzione del Max-Cut}
+\label{sec:classici}
 
 La difficoltà NP-hard del Max-Cut motiva lo studio di metodi alternativi agli algoritmi esatti, soprattutto quando il grafo è di grandi dimensioni oppure quando sono disponibili risorse computazionali limitate.
 
-Gli algoritmi esatti mirano a individuare una soluzione ottima e a certificarne l'ottimalità, ma il loro costo computazionale può crescere rapidamente al crescere della dimensione dell'istanza.
-Le euristiche, invece, utilizzano strategie pratiche per individuare soluzioni di buona qualità senza garantire, in generale, che siano ottime.
+Possiamo differenziare e classificare gli algortimi esatti rispetto alle euristiche come segue.
+Gli algoritmi esatti mirano a individuare una soluzione ottima e a certificarne l'ottimalità, ma il loro costo computazionale può crescere con curva molto ripida rispetto alla dimensione dell'istanza.
+Le euristiche, invece, utilizzano strategie pratiche per individuare soluzioni di buona qualità senza garantire però, in generale, che siano ottimali.
 
-Tra gli approcci utilizzati per il Max-Cut rientrano le euristiche greedy, la ricerca locale, gli algoritmi genetici, il simulated annealing e i metodi basati su rilassamenti matematici. La scelta dipende dalle dimensioni del problema, dalla qualità della soluzione richiesta e dalle risorse disponibili.
+Tra gli approcci utilizzati per il Max-Cut rientrano le euristiche greedy, la ricerca locale, gli algoritmi genetici, il simulated annealing e i metodi basati su rilassamenti matematici. La scelta dipende, solitamente da alcuni parametri come per esempio le dimensioni del problema, dalla qualità della soluzione richiesta e dalle risorse disponibili.
 
-Oltre al tempo di esecuzione, in numerosi contesti applicativi è importante considerare il consumo energetico. Un algoritmo può essere veloce ma richiedere un numero elevato di operazioni, oppure può ridurre il tempo di calcolo utilizzando hardware particolarmente "energivoro". Per questo motivo, la valutazione delle euristiche può includere sia la qualità della soluzione sia il costo computazionale ed energetico.
+Oltre al tempo di esecuzione, in numerosi contesti applicativi è importante considerare il \textit{consumo energetico}. Un algoritmo può essere veloce ma richiedere un numero elevato di operazioni, oppure può ridurre il tempo di calcolo utilizzando hardware particolarmente "\textit{energivoro}". Per questo motivo, la valutazione delle euristiche può includere sia la qualità della soluzione sia il costo computazionale ed energetico.
 
 In tale prospettiva, l'obiettivo non è necessariamente ottenere
-la soluzione matematicamente ottima a ogni costo, ma individuare un buon compromesso tra qualità della soluzione, tempo di calcolo ed energia consumata. Questo aspetto è particolarmente rilevante per dispositivi a basso consumo, sistemi embedded e architetture di calcolo specializzate.
-
-Lo studio di euristiche ad alta efficienza energetica per il Max-Cut si colloca pertanto all'intersezione tra ottimizzazione combinatoria, algoritmi approssimati e progettazione di sistemi di calcolo efficienti.
-
-In questa sezione vengono analizzate le principali famiglie di
-metodi per il Max-Cut, con particolare attenzione al compromesso tra qualità della soluzione, costo computazionale ed efficienza energetica.
+la soluzione matematicamente ottima a ogni costo, ma individuare un buon compromesso tra \textbf{qualità della soluzione},\textbf{ tempo di calcolo} ed\textbf{ energia consumata}.
 
 \subsection{Metodi classici di ottimizzazione}
 
@@ -944,8 +840,7 @@ L'approccio si basa sulla
 \textit{programmazione semidefinita} (\textit{Semidefinite
 Programming}, SDP), una tecnica di ottimizzazione che consente
 di sostituire un problema discreto difficile con una sua
-formulazione rilassata, più trattabile matematicamente.
-
+formulazione rilassata (meglio trattabile matematicamente).
 Considerando un grafo non orientato e pesato
 $G=(V,E)$, con pesi non negativi $w_{ij}$, il Max-Cut può
 essere espresso mediante variabili binarie
@@ -961,7 +856,7 @@ w_{ij}(1-x_i x_j).
 Il prodotto $x_i x_j$ è pari a $+1$ quando i due vertici
 appartengono allo stesso gruppo e a $-1$ quando appartengono
 a gruppi differenti. Di conseguenza, il termine
-$(1-x_i x_j)/2$ vale rispettivamente zero oppure uno,
+$(1-x_i x_j)/2$ vale rispettivamente 0 oppure 1,
 identificando gli archi che attraversano il taglio.
 
 Il problema è difficile perché le variabili devono assumere
@@ -992,34 +887,21 @@ ottima del problema rilassato.
 
 La soluzione continua non determina direttamente una partizione
 dei vertici. Per ottenere un taglio discreto, l'algoritmo applica
-una procedura di arrotondamento casuale: si estrae un iperpiano
-passante per l'origine e si assegnano i vertici ai due gruppi
-in base al lato in cui ricadono i rispettivi vettori.
+una procedura di arrotondamento casuale, ovvero si estrae un iperpiano passante per l'origine e si assegnano i vertici ai due gruppi in base al lato in cui ricadono i rispettivi vettori.
 
 Il risultato teorico più noto è un rapporto di approssimazione
 pari ad almeno
 \[
 \alpha \simeq 0.87856.
 \]
-In termini intuitivi, il valore atteso del taglio prodotto
-dall'algoritmo è almeno circa l'87.856\% del valore del taglio
-ottimo, per le istanze del Max-Cut pesato con pesi non negativi.
+Il valore atteso del taglio prodotto dall'algoritmo è almeno circa l'87.856\% del valore del taglio ottimo, per le istanze del Max-Cut pesato con pesi non negativi.
 
 È importante sottolineare che questo risultato costituisce una
 garanzia teorica sul valore della soluzione, non una garanzia
-di ottimalità. Inoltre, il rapporto riguarda il valore atteso
-della procedura di arrotondamento, non necessariamente ogni
-singola esecuzione.
-
-Il metodo di Goemans--Williamson rappresenta quindi un importante
-punto di riferimento per gli algoritmi di approssimazione.
+di ottimalità.
 Tuttavia, la risoluzione del problema SDP può richiedere risorse
 computazionali significative per grafi di grandi dimensioni.
-Questo aspetto può limitarne l'impiego in applicazioni con vincoli
-stringenti sul tempo di risposta, sulla memoria o sul consumo
-energetico.
 
-```latex
 \subsubsection{Euristiche greedy e ricerca locale}
 \label{subsec:local-search}
 
@@ -1089,9 +971,9 @@ partizioni distinte, se si considerano non
 ordinati i due gruppi, sono $2^{n-1}$.
 Questa crescita esponenziale rende generalmente
 impraticabile l'enumerazione di tutte le soluzioni
-per grafi di grandi dimensioni.
+per grafi di medie e grandi dimensioni.
 
-\paragraph{Costruzione greedy della soluzione.}
+\paragraph{Costruzione greedy della soluzione}
 
 Un primo approccio consiste nell'assegnare
 progressivamente i vertici ai due gruppi.
@@ -1141,7 +1023,7 @@ una soluzione gi\`a costruita, correggendo alcune
 decisioni alla luce della struttura complessiva
 del grafo.
 
-\paragraph{Ricerca locale e vicinato di una soluzione.}
+\paragraph{Ricerca locale e vicinato di una soluzione}
 
 L'idea fondamentale della ricerca locale consiste
 nel definire un insieme di soluzioni raggiungibili
@@ -1164,41 +1046,18 @@ vicinato a singolo flip \`e
     =\{S^{(v)}:v\in V\}.
 \]
 
-Ogni soluzione possiede quindi al pi\`u $n$
-vicini distinti, uno per ciascun vertice.
-La ricerca locale confronta la soluzione corrente
-con alcune o tutte le soluzioni appartenenti
-al suo vicinato e sceglie una mossa che migliori
-il valore della funzione obiettivo.
+Ogni soluzione possiede quindi al pi\`u $n$ vicini distinti, uno per ciascun vertice. La ricerca locale confronta la soluzione corrente con alcune o tutte le soluzioni appartenenti al suo vicinato e sceglie una mossa che migliori il valore della funzione obiettivo.
 
-La scelta del vicinato \`e cruciale. Se le mosse
-consentite sono troppo limitate, l'algoritmo
-pu\`o arrestarsi in una soluzione che non \`e
-ottima rispetto all'intero spazio delle partizioni.
-Se, al contrario, il vicinato \`e molto ampio,
-la ricerca di una mossa migliorativa pu\`o
-richiedere un costo computazionale elevato.
+La scelta del vicinato \`e cruciale, in quanto se le mosse
+consentite sono troppo limitate, l'algoritmo pu\`o arrestarsi in una soluzione che non \`e ottima rispetto all'intero spazio delle partizioni e se, al contrario, il vicinato \`e molto ampio, la ricerca di una mossa migliorativa pu\`o richiedere un costo computazionale elevato.
 
-Il vicinato a singolo flip costituisce un
-compromesso interessante: permette di esplorare
-fino a $n$ alternative per iterazione e consente
-di calcolare efficientemente la variazione
-dell'obiettivo associata a ciascuna mossa.
+Il vicinato a singolo flip costituisce un compromesso interessante: permette di esplorare fino a $n$ alternative per iterazione e consente di calcolare efficientemente la variazione dell'obiettivo associata a ciascuna mossa.
 
-\paragraph{Variazione del valore del taglio
-associata a un flip.}
+\paragraph{Variazione del valore del taglio associata a un flip}
 
-Per comprendere il funzionamento dell'algoritmo,
-occorre determinare come cambia il valore del
-taglio quando un vertice viene spostato da un
-gruppo all'altro.
+Per comprendere il funzionamento dell'algoritmo, occorre determinare come cambia il valore del taglio quando un vertice viene spostato da un gruppo all'altro.
 
-Sia $v\in V$ e si supponga, senza perdita di
-generalit\`a, che $v\in A$. Prima del flip,
-gli archi che collegano $v$ ai vertici di $B$
-attraversano il taglio e contribuiscono al suo
-peso. Al contrario, gli archi che collegano
-$v$ ai vertici di $A$ non attraversano il taglio.
+Sia $v\in V$ e si supponga, senza perdita di generalit\`a, che $v\in A$. Prima del flip, gli archi che collegano $v$ ai vertici di $B$ attraversano il taglio e contribuiscono al suo peso. Al contrario, gli archi che collegano $v$ ai vertici di $A$ non attraversano il taglio.
 
 Dopo il flip, la situazione si inverte:
 gli archi che collegano $v$ ai vertici di $A$
@@ -1211,7 +1070,7 @@ contributo.
 Di conseguenza, la variazione del peso del taglio
 pu\`o essere espressa come
 \[
-    \boxed{
+    {
     \Delta(v)=
     \sum_{\substack{u\in A\\\{u,v\}\in E}}w_{uv}
     -
@@ -1224,7 +1083,7 @@ insiemi si invertono.
 In forma indipendente dal gruppo di appartenenza,
 la stessa quantit\`a si scrive come
 \[
-    \boxed{
+    {
     \Delta(v)=
     w(v,\text{ stesso gruppo})
     -
@@ -1284,7 +1143,7 @@ strettamente migliorativa della ricerca locale.
 \begin{algorithm}[htbp]
 \caption{Ricerca locale Max-Cut a singolo flip}
 \label{alg:one-flip-local-search}
-\begin{algorithmic}[1]
+\begin{algorithmic}
 \Require Grafo pesato $G=(V,E,w)$ e partizione
 iniziale $S=(A,B)$
 \Ensure Partizione localmente ottima rispetto
@@ -1304,12 +1163,8 @@ $\Delta(v)>0$}
 \end{algorithmic}
 \end{algorithm}
 
-L'algoritmo termina quando nessun vertice
-pu\`o essere spostato da un gruppo all'altro
-ottenendo un incremento strettamente positivo.
-La soluzione restituita \`e quindi un ottimo
-locale rispetto al vicinato definito dal singolo
-flip.
+L'algoritmo termina quando nessun vertice pu\`o essere spostato da un gruppo all'altro ottenendo un incremento strettamente positivo.
+La soluzione restituita \`e quindi un ottimo locale rispetto al vicinato definito dal singolo flip.
 
 La terminazione deriva dal fatto che ogni mossa
 accettata aumenta strettamente il valore del taglio
@@ -1355,16 +1210,13 @@ rispetto al singolo flip e sia $(A^*,B^*)$
 una partizione globalmente ottima. Vale la
 seguente disuguaglianza:
 \[
-    \boxed{
+    {
         w(A,B)\geq
         \frac{1}{2}w(A^*,B^*)
     }.
 \]
 
-La garanzia si dimostra considerando il guadagno
-di ogni possibile flip. Poich\'e la partizione
-\`e localmente ottima, per ciascun vertice $v$
-vale
+La garanzia si dimostra considerando il guadagno di ogni possibile flip. Poich\'e la partizione \`e localmente ottima, per ciascun vertice $v$ vale
 \[
     w(v,\text{ stesso gruppo})
     \leq
@@ -1423,93 +1275,6 @@ superiore valido per il valore di qualsiasi
 taglio e il ragionamento non si applica
 direttamente.
 
-\paragraph{Costo computazionale e miglioramenti
-significativi.}
-
-La ricerca locale strettamente migliorativa
-termina in un numero finito di mosse, ma pu\`o
-richiedere molte iterazioni. Se i pesi sono
-reali o se le differenze tra i valori delle
-soluzioni sono molto piccole, il guadagno di
-ogni mossa pu\`o essere positivo ma arbitrariamente
-ridotto.
-
-Il semplice fatto che la funzione obiettivo
-aumenti a ogni iterazione non garantisce quindi
-un numero polinomiale di mosse rispetto alla
-dimensione dell'input. Per questo motivo, nella
-pratica si introducono spesso criteri di arresto
-basati su un numero massimo di iterazioni,
-un limite temporale oppure una soglia minima
-di miglioramento.
-
-Una strategia pi\`u strutturata consiste nel
-considerare soltanto i flip che producono
-un miglioramento sufficientemente grande.
-Fissato un parametro $\varepsilon>0$, si pu\`o
-richiedere che il guadagno soddisfi
-\[
-    \boxed{
-        \Delta(v)\geq
-        \frac{2\varepsilon}{n}\,w(A,B)
-    }.
-\]
-
-L'algoritmo seleziona quindi soltanto vertici
-il cui spostamento aumenta il valore del taglio
-di almeno la soglia indicata. Se nessun vertice
-soddisfa tale condizione, la procedura termina,
-anche se potrebbero esistere flip con guadagno
-positivo ma inferiore alla soglia.
-
-Questa variante \`e detta ricerca locale con
-miglioramenti significativi (\textit{big-improvement
-flip}). Il criterio relativo al valore corrente
-del taglio evita di dedicare troppe iterazioni
-a miglioramenti trascurabili rispetto alla
-qualit\`a della soluzione gi\`a raggiunta.
-
-Con la convenzione di soglia adottata e sotto
-le ipotesi tecniche necessarie sul dominio dei
-pesi e sulla loro rappresentazione, si ottiene
-la seguente garanzia:
-\[
-    \boxed{
-        (2+\varepsilon)w(A,B)
-        \geq w(A^*,B^*)
-    }.
-\]
-
-Equivalentemente,
-\[
-    w(A,B)\geq
-    \frac{1}{2+\varepsilon}w(A^*,B^*).
-\]
-
-Il risultato esprime un compromesso tra qualit\`a
-della soluzione e costo della ricerca: la
-procedura restituisce una soluzione con una
-garanzia di approssimazione esplicita, evitando
-di eseguire mosse che producono incrementi
-troppo piccoli.
-
-Il numero di iterazioni pu\`o essere limitato
-da un'espressione dell'ordine di
-\[
-    O\left(\frac{n}{\varepsilon}\log W\right),
-\]
-dove $W$ rappresenta un parametro che descrive
-la scala o il rapporto tra i pesi, secondo le
-ipotesi della specifica analisi teorica.
-
-Questa stima non va interpretata come una
-garanzia indipendente dalla rappresentazione
-dei pesi: il limite esatto dipende dalle ipotesi
-sulla loro positivit\`a, precisione e rapporto
-tra valore massimo e minimo, nonch\'e dalla
-definizione della soglia di miglioramento.
-Tali condizioni devono essere esplicitate quando
-si cita il risultato teorico.
 
 \paragraph{Estensione del vicinato: da un flip
 a pi\`u flip.}
@@ -1553,57 +1318,7 @@ particolarmente interessante quando si vogliono
 contenere i costi computazionali e sfruttare
 un elevato grado di parallelismo.
 
-\paragraph{Strategie di selezione delle mosse:
-first-improvement e best-improvement.}
-
-Una volta definito il vicinato a singolo flip,
-resta da stabilire come scegliere il vertice
-da spostare. Due strategie comuni sono
-\textit{first-improvement} e \textit{best-improvement}.
-
-La strategia \textit{first-improvement} esamina
-i vertici secondo un determinato ordine e
-accetta il primo flip che produce un guadagno
-positivo. Dopo aver eseguito la mossa, aggiorna
-la soluzione e riprende la ricerca dal nuovo
-stato.
-
-Questa strategia non richiede necessariamente
-di valutare tutti i possibili vicini prima
-di effettuare una mossa. Se l'ordine di visita
-consente di individuare rapidamente un
-miglioramento, il costo per iterazione pu\`o
-essere contenuto.
-
-La strategia \textit{best-improvement}, invece,
-valuta i guadagni associati a tutti i possibili
-flip e seleziona quello che produce il maggiore
-incremento:
-\[
-    v^*=\arg\max_{v\in V}\Delta(v).
-\]
-La mossa viene eseguita soltanto se
-$\Delta(v^*)>0$. Se tutti i guadagni sono
-non positivi, l'algoritmo termina.
-
-La strategia best-improvement richiede quindi
-di confrontare l'intero vicinato prima di
-ogni mossa, ma sceglie sempre il miglior
-miglioramento disponibile nell'intorno corrente.
-La strategia first-improvement pu\`o invece
-eseguire una mossa meno vantaggiosa, ma
-individuarla prima e con un costo di ricerca
-inferiore.
-
-Nessuna delle due strategie garantisce, in
-generale, di raggiungere l'ottimo globale.
-Entrambe terminano, se accettano esclusivamente
-mosse con guadagno strettamente positivo e
-si opera su un insieme finito di soluzioni,
-ma possono seguire percorsi diversi e raggiungere
-ottimi locali differenti.
-
-\paragraph{Implementazione CPU e GPU.}
+\paragraph{Implementazione CPU e GPU}
 
 L'algoritmo implementato in questo lavoro utilizza
 una strategia di ricerca locale basata sul flip
@@ -1646,20 +1361,6 @@ utilizzare le stesse istanze, adottare criteri
 di arresto comparabili e registrare il valore
 finale del taglio, il numero di mosse eseguite
 e il tempo necessario alla convergenza.
-
-In sintesi, la ricerca locale a singolo flip
-costituisce una strategia semplice e computazionalmente
-efficiente per migliorare una partizione del
-Max-Cut. La sua efficacia deriva dal fatto che
-ogni mossa pu\`o essere valutata localmente,
-mentre il suo limite principale consiste nella
-possibilit\`a di arrestarsi in un ottimo locale.
-Le varianti basate su soglie di miglioramento,
-vicinati pi\`u ampi e differenti criteri di
-selezione consentono di modulare il compromesso
-tra qualit\`a della soluzione, costo computazionale
-e possibilit\`a di sfruttare il parallelismo.
-```
 
 \subsubsection{Simulated Annealing}
 
@@ -1716,35 +1417,337 @@ Temperature elevate favoriscono l'esplorazione dello spazio
 delle soluzioni, mentre temperature basse rendono il
 comportamento progressivamente più selettivo.
 
-Il Simulated Annealing offre un compromesso flessibile tra
-esplorazione e sfruttamento delle soluzioni già individuate.
+Il Simulated Annealing offre un compromesso flessibile tra esplorazione e sfruttamento delle soluzioni già individuate.
 Tuttavia, le prestazioni dipendono dalla scelta della
-temperatura iniziale, dalla velocità di raffreddamento,
-dal numero di iterazioni e dalla struttura del vicinato.
+temperatura iniziale, dalla velocità di raffreddamento, dal numero di iterazioni e dalla struttura del vicinato.
 Il consumo energetico effettivo dipende inoltre
 dall'implementazione e dall'hardware utilizzato.
 
-\subsection{Metodi bio-ispirati e computazione neuromorfica}
+\newpage
 
-Le limitazioni dei metodi classici hanno stimolato l'interesse
-verso modelli computazionali ispirati ai sistemi biologici,
-in particolare alle reti neurali e ai processi di evoluzione
-e apprendimento. Questi approcci non eliminano la difficoltà
-intrinseca del Max-Cut, ma propongono modalità alternative
-per esplorare lo spazio delle soluzioni.
+\section{Computazione neuromorfica: principi e stato della tecnologia}
+\label{sec:neuromorfico}
 
-Nel contesto della presente trattazione, è utile distinguere
-tre concetti: le reti neurali utilizzate come modelli di
-ottimizzazione, le macchine stocastiche che esplorano
-configurazioni mediante campionamento e le architetture
-neuromorfiche che implementano dinamiche neuronali mediante
+Le limitazioni dei metodi classici, di cui alcuni presentati sopra, hanno stimolato l'interesse allo sviluppo verso modelli computazionali ispirati ai sistemi biologici, in particolare alle reti neurali e ai processi di evoluzione e apprendimento. Questi approcci non eliminano la difficoltà intrinseca del Max-Cut, ma propongono modalità alternative per esplorare lo spazio delle soluzioni.
+Nel contesto della presente trattazione, è utile distinguere tre concetti: 
+\item - le reti neurali utilizzate come modelli di ottimizzazione
+\item - le macchine stocastiche che esplorano
+configurazioni mediante campionamento
+\item - le architetture neuromorfiche che implementano dinamiche neuronali mediante
 hardware specializzato.
 
-\subsubsection{Reti di Hopfield}
+\subsection{Il limite dell'architettura di Von Neumann}
+\label{subsec:vonneumann}
+Quasi tutti i calcolatori moderni sono costruiti sull'architettura di Von Neumann,ovvero un'unità di elaborazione (CPU, ALU o GPU) separata da una memoria, collegate da un bus attraverso cui transitano istruzioni e dati, il  cui \emph{collo di bottiglia} è il trasferimento di dati tra memoria e unità di calcolo. Però, il nostro cervello, non possiede una CPU separata dalla memoria con un canale tra le due e la domanda chiave diventa perché non sia
+possibile \emph{co-locare} calcolo e memoria.
 
-Le reti di Hopfield sono reti neurali ricorrenti introdotte
-come modelli di memoria associativa e successivamente
-utilizzate anche per affrontare problemi di ottimizzazione
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small,>=Stealth,
+  blk/.style={draw,rounded corners=2pt,minimum height=0.95cm,minimum width=2.6cm,align=center},
+  mem/.style={blk,fill=blue!8},
+  cpu/.style={blk,fill=orange!14},
+  neu/.style={circle,draw,minimum size=0.55cm,inner sep=0pt,fill=green!12},
+  act/.style={circle,draw,minimum size=0.55cm,inner sep=0pt,fill=red!25}]
+  % Pannello sinistro: von Neumann
+  \node[font=\bfseries] at (0,2.4) {Architettura di von Neumann};
+  \node[cpu] (cpu) at (0,1.2) {CPU/GPU\\(controllo + ALU)};
+  \node[mem] (mem) at (0,-1.6) {Memoria\\(DRAM/HBM)};
+  \draw[<->,thick] (cpu.south) -- (mem.north)
+    node[midway,right=3pt,align=left]{bus: dati e istruzioni\\\textbf{collo di bottiglia}};
+  % Pannello destro: neuromorfico / in-memory
+  \begin{scope}[xshift=7.6cm]
+    \node[font=\bfseries] at (0.9,2.4) {Calcolo neuromorfico};
+    \foreach \r in {0,1,2}{
+      \foreach \c in {0,1,2,3}{
+        \node[neu] (n\r\c) at (\c*0.95-0.1,1.2-\r*1.0) {};
+      }
+    }
+    \foreach \a/\b in {00/01,01/02,02/03,10/11,11/12,12/13,20/21,21/22,22/23,00/10,10/20,01/11,11/21,02/12,12/22,03/13,13/23,00/11,12/23,10/21}{
+      \draw[gray!70] (n\a) -- (n\b);
+    }
+    \node[act] at (n01) {};
+    \node[act] at (n12) {};
+    \node[act] at (n20) {};
+    \draw[->,red!70!black,thick] (n01) -- (n02);
+    \draw[->,red!70!black,thick] (n12) -- (n13);
+    \draw[->,red!70!black,thick] (n20) -- (n21);
+    \node[align=center,font=\footnotesize] at (0.9,-1.7)
+      {ogni nodo: stato + sinapsi locali\\(calcolo e memoria co-locati);\\
+       si comunica solo con \emph{eventi} (spike)};
+  \end{scope}
+\end{tikzpicture}
+\caption{Confronto concettuale tra l'architettura di von Neumann e un'architettura neuromorfica a eventi. I nodi evidenziati rappresentano i pochi neuroni attivi in un dato istante temporale.}
+\label{fig:vn-vs-neuro}
+\end{figure}
+
+
+\subsection{Il neurone biologico, il potenziale d'azione e il codice a impulsi}
+\label{subsec:neurone}
+
+Nel cervello, l'elaborazione dell'informazione avviene in reti di neuroni che comunicano mediante brevi impulsi di tensione (\textbf{spike}). Lo spike si propaga lungo l'assone, che si ramifica fino ai punti di contatto con altri neuroni, le
+sinapsi. A ogni sinapsi lo spike in arrivo provoca un breve flusso di ioni nel dendrite del neurone destinatario, modificando nel tempo la tensione della membrana; le variazioni di tutti i dendriti si sommano nel corpo cellulare (soma). Quando il potenziale raggiunge una soglia, il neurone emette uno spike (\emph{potenziale d'azione}) e torna a uno stato di riposo.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.4\textwidth]{0_neurons_activation.png}
+    \caption{Schema del potenziale neuronale e dell'attivazione a soglia.}
+    \label{fig:neuron-threshold}
+\end{figure}
+
+\paragraph{Codifica temporale invece di campioni numerici.}
+Il punto concettualmente più rilevante per il calcolo neuromorfico è il modo in cui l'informazione viene rappresentata. Una telecamera convenzionale produce una matrice di valori di pixel, uno ``snapshot'' privo di struttura che deve essere elaborato in modo seriale o vettoriale. La retina, invece, produce spike che codificano \emph{caratteristiche} (variazioni di tessitura, movimento, colore, etc..) e il \emph{tempo} degli spike ne rappresenta invece la salienza; ne risulta un pattern spazio-temporale che porta l'informazione nelle relazioni temporali
+tra impulsi. Nello stesso episodio si descrive come ogni neurone possa avere appreso una particolare ``firma temporale'' (temporal fingerprint), ovvero più l'ingresso la ``combacia'', più rapidamente il neurone emette il proprio spike. Una rete inibitoria (di tipo \textit{winner-take-all}) fa poi emergere le
+caratteristiche prevalenti. Riassumendo e  concludendo, le architetture convenzionali \emph{eseguono istruzioni programmate} e fanno fluire matrici attraverso memoria e ALU mentre le architetture neuromorfiche (o almeno quelle attualmente testate), \emph{trovano stati di equilibrio} e instradano spike attraverso reti sparse.
+
+\begin{figure}[h]
+    \centering
+    \href{https://youtu.be/6Dcs6fQglRA?t=165}{
+        \includegraphics[width=0.7\textwidth]{00_spikes.png}
+    }
+    \caption{Neural Spikes. Video dimostrativo Intel. Da 02:45 a 03:20}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \href{https://youtu.be/6Dcs6fQglRA?t=320}{
+        \includegraphics[width=0.7\textwidth]{01_temporal.png}
+    }
+    \caption{Temporal Fingerprint. Video dimostrativo Intel. Da 05:20 a 06:15}
+\end{figure}
+
+Questo approccio può rilevarsi importante per il problema del Max-Cut in quanto, la capacità di una rete ricorrente di rilassarsi verso uno stato di equilibrio (un minimo di una funzione di energia) è esattamente ciò che serve per risolvere un problema di ottimizzazione, infatti se l'energia della rete è costruita in modo che i suoi minimi corrispondano ai tagli di peso elevato, la \emph{dinamica fisica} della rete esegue la ricerca.
+
+\subsection{Dalle reti neurali artificiali alle reti a impulsi}
+\label{subsec:ann-snn}
+
+Un neurone artificiale (considerando l'architettura delle reti neurali artificiali a partire dal percettrone di Rosenblatt) calcola
+\[
+y=\varphi\!\Big(\sum_{j}w_{j}x_{j}+b\Big),
+\]
+dove $x_j$ sono gli ingressi, $w_j$ i pesi sinaptici, $b$ il bias e $\varphi$ una
+funzione di attivazione non lineare (ad esempio sigmoide, ReLU, etc..). In una rete a
+più strati (es: MLP), la \textit{propagazione in avanti} (\textit{forward propagation})
+applica questo calcolo strato dopo strato, mentre la \textit{retropropagazione} dell'errore (\textit{backpropagation}) calcola il gradiente di una funzione di perdita rispetto ai pesi per aggiornarli. Tutte le unità calcolano, in genere,
+a ogni ingresso, con valori continui e in modo sincrono.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.4\textwidth]{1_neural_networks_architecture.png}
+    \caption{Schema architetturale di una rete neurale fully-connected.}
+    \label{fig:neural-network-architecture}
+\end{figure}
+
+Nei neuroni a impulsi (SNN: Spiking Neural Networks) la comunicazione è invece un \emph{evento} nel \textbf{tempo}.
+Il modello più usato nei sistemi neuromorfici è il neurone
+\textit{leaky integrate-and-fire} (LIF) \cite{gerstner2014neuronal}. In tempo
+continuo, il potenziale di membrana $u_i(t)$ evolve come
+\begin{equation}
+\tau_m\frac{du_i}{dt}=-(u_i-u_{\mathrm{rest}})+R\,I_i(t),
+\qquad
+I_i(t)=\sum_{j}W_{ij}\sum_k\kappa(t-t_j^k)+I_i^{\mathrm{ext}}(t),
+\label{eq:lif}
+\end{equation}
+dove $\tau_m$ è la costante di tempo di membrana, $R$ la resistenza, $W_{ij}$ il
+peso sinaptico dal neurone $j$ al neurone $i$, $t_j^k$ l'istante del $k$-esimo
+spike del neurone $j$ e $\kappa$ il nucleo di risposta sinaptica. Quando $u_i$
+raggiunge la soglia $u_{\mathrm{th}}$ il neurone emette uno spike e il
+potenziale è riportato al valore di reset $u_{\mathrm{reset}}$ per un
+eventuale periodo refrattario. Nell'implementazione digitale, con passo
+temporale $\Delta t$ e $\beta=e^{-\Delta t/\tau_m}$, il modello diventa
+\begin{equation}
+u_i[t+1]=\beta\,u_i[t]+\sum_{j}W_{ij}\,s_j[t]+I_i^{\mathrm{ext}}[t],
+\qquad
+s_i[t+1]=\Theta\big(u_i[t+1]-u_{\mathrm{th}}\big),
+\label{eq:lif-discrete}
+\end{equation}
+con $\Theta$ la funzione gradino e reset $u_i\leftarrow u_{\mathrm{reset}}$ se
+$s_i=1$.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.4\textwidth]{
+    2_snn.png}
+    \caption{Rappresentazione schematica di una rete neurale a impulsi.}
+    \label{fig:snn-schematic}
+\end{figure}
+
+\paragraph{Differenze che contano per il Max-Cut.}
+\begin{itemize}
+    \item \textbf{Tempo come variabile di calcolo.} Lo stato di una SNN comprende il potenziale di membrana e la storia degli spike; per ottenere
+    un'etichetta binaria per vertice serve un \emph{decodificatore} (presenza di spike in una finestra, frequenza, segno del potenziale),
+    la cui scelta fa parte dell'algoritmo.
+    \item \textbf{Sparsità dipendente dal dato.} Il costo di comunicazione è proporzionale al numero di spike e non alla dimensione della rete.
+    \item \textbf{Apprendimento non necessario.} Nel Max-Cut non si addestra la rete: i pesi $W_{ij}$ sono determinati dal grafo e la rete è
+    \emph{programmata}. La retropropagazione, che per le SNN richiede peraltro approssimazioni a causa della non differenziabilità dello spike \cite{neftci2019surrogate}, e le regole di
+    plasticità on-chip, presentate nei video come punti di forza, \emph{non sono quindi in gioco} in questo problema. La rilevanza del hardware
+    neuromorfico per il Max-Cut dipende dalla dinamica ricorrente, dalla sparsità e dalla stocasticità, non dall'apprendimento.
+    \item \textbf{Evidenze sperimentali favorevoli e sfavorevoli.} La rassegna di Davies e coautori sui risultati ottenuti con il chip Loihi
+    riporta che le reti profonde feedforward convenzionali mostrano benefici modesti, mentre reti con ricorrenza, tempi di spike precisi, plasticità, stocasticità e sparsità eseguono alcuni calcoli con maggiore efficienza
+    \cite{davies2021advancing}. Il Max-Cut, che è ricorrente, stocastico e spesso sparso, rientra nella seconda categoria, ma ciò resta un'ipotesi da verificare caso per caso successivamente nel report
+\end{itemize}
+
+
+\subsection{Memristori e calcolo in memoria}
+\label{subsec:memristori}
+
+Il "candidato fisico" per realizzare la \textbf{co-locazione} di memoria e calcolo è il \emph{memristore}, un dispositivo a due terminali la cui resistenza (o conduttanza) dipende dalla storia dei segnali applicati.
+
+\paragraph{Linearità, non linearità e isteresi.}
+In un resistore ideale la relazione corrente--tensione è lineare (\textit{legge di Ohm}, $I=V/R$): la caratteristica $I$--$V$ è una retta per
+l'origine e non dipende dalla storia, quindi il resistore \emph{non ha memoria}. In un memristore la relazione è invece non lineare e dipende da una
+variabile di stato interna $w$
+\begin{equation}
+I(t)=G\big(w(t)\big)\,V(t),
+\qquad
+\frac{dw}{dt}=f\big(w(t),V(t)\big).
+\label{eq:memristor}
+\end{equation}
+Se si applica una tensione sinusoidale, lo stato $w$ si modifica durante il semiperiodo positivo e non riprende subito il valore iniziale nel semiperiodo
+successivo: per uno stesso valore di $V$, la corrente sulla fase di salita è diversa da quella sulla fase di discesa. La curva $I$--$V$ descrive quindi un
+\emph{ciclo di isteresi}, cioè una curva chiusa che percorre due rami distinti. È proprio questa dipendenza dalla storia a costituire la ``memoria'' del dispositivo.
+
+Il ciclo del memristore ha tre proprietà caratteristiche.
+\begin{enumerate}
+    \item È \emph{pinzato nell'origine}: se $V=0$ allora $I=0$, perché il dispositivo non è una sorgente di energia. Le due ``lobi'' del ciclo si
+    incontrano quindi in $(0,0)$ (a forma di ``8'').
+    \item L'area del ciclo \emph{diminuisce all'aumentare della frequenza}:
+    se la tensione varia troppo rapidamente, lo stato $w$ non ha il tempo di cambiare e il dispositivo si comporta come un resistore lineare.
+    \item Lo stato $G(w)$ \emph{resta memorizzato} quando la tensione è rimossa (non volatilità), a differenza di una cella DRAM o SRAM che richiede
+    alimentazione per conservare il dato.
+\end{enumerate}
+
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+
+% Resistore ohmico
+\begin{axis}[
+    width=0.46\textwidth,
+    height=5.6cm,
+    xlabel={Tensione $V$},
+    ylabel={Corrente $I$},
+    xmin=-1.3,xmax=1.3,
+    ymin=-1.6,ymax=1.6,
+    xtick={-1,0,1},
+    ytick={-1,0,1},
+    grid=major,
+    title={Resistore ohmico},
+    title style={font=\small}
+]
+\addplot[blue!70!black,thick,domain=-1:1,samples=100]
+    {0.8*x};
+\end{axis}
+
+% Memristore
+\begin{axis}[
+    xshift=0.52\textwidth,
+    width=0.46\textwidth,
+    height=5.6cm,
+    xlabel={Tensione $V$},
+    ylabel={Corrente $I$},
+    xmin=-1.3,xmax=1.3,
+    ymin=-1.6,ymax=1.6,
+    xtick={-1,0,1},
+    ytick={-1,0,1},
+    grid=major,
+    title={Memristore (ciclo di isteresi)},
+    title style={font=\small},
+    legend style={
+        font=\scriptsize,
+        at={(0.03,0.97)},
+        anchor=north west
+    }
+]
+
+% Bassa frequenza
+\addplot[
+    red!70!black,
+    thick,
+    samples=300,
+    domain=0:360,
+    variable=\t
+]
+(
+    {sin(\t)},
+    {(1.0-0.6*cos(\t))*sin(\t)}
+);
+\addlegendentry{Bassa frequenza}
+
+% Frequenza elevata
+\addplot[
+    orange!80!black,
+    thick,
+    dashed,
+    samples=300,
+    domain=0:360,
+    variable=\t
+]
+(
+    {sin(\t)},
+    {(0.7-0.1*cos(\t))*sin(\t)}
+);
+\addlegendentry{Alta frequenza}
+
+\addplot[
+    only marks,
+    mark=*,
+    mark size=1.6pt,
+    black
+] coordinates {(0,0)};
+
+\end{axis}
+\end{tikzpicture}
+
+\caption{Caratteristica $I$--$V$ di un resistore ohmico
+(sinistra) e di un memristore ideale (destra).
+Il ciclo di isteresi è pinzato nell'origine e tende
+a restringersi all'aumentare della frequenza.}
+\label{fig:memristor}
+\end{figure}
+
+
+\subsection{Architetture neuromorfiche}
+\label{subsec:architetture}
+
+\paragraph{Comunicazione sparsa, distribuita e asincrona.}
+Il principio fondamentale è l'annuncio asincrono dei soli neuroni fortemente attivati, ovvero se gli ingressi più importanti possono segnalarsi immediatamente, vengono elaborati con minima latenza; se invece l'intero insieme di ingressi deve essere trattato come una matrice densa, come avviene
+nelle architetture correnti, gli ingressi importanti restano accodati dietro una folla di ingressi poco rilevanti. Sfruttare questo principio richiede
+parallelismo a garnualrità fine e neuroni che rappresentano le attivazioni come
+\emph{eventi nel tempo} e non come numeri in un vettore elaborato in modo \textbf{sincrono}.
+
+\begin{figure}[h]
+    \centering
+    \href{https://youtu.be/XWds3FIVm0U?si=V3pH5ZjymfARls_5?t=160}{
+        \includegraphics[width=0.7\textwidth]{02_sparse.png}
+    }
+    \caption{Sparse Distributed Asynchronous. Video dimostrativo Intel. Da 02:40 a 03:35}
+\end{figure}
+s
+\subsection{Limiti della mappatura di problemi su hardware neuromorfico}
+\label{subsec:limiti-mappatura}
+
+Anche quando il modello matematico è adatto, la sua realizzazione fisica incontra
+vincoli che il materiale divulgativo trascura e che condizionano la
+scalabilità.
+
+\begin{itemize}
+    \item \textbf{Capacità e connettività dei core.} Ogni core ha un numero
+    limitato di neuroni e di ingressi (ad esempio 256 assoni per core nel chip
+    TrueNorth \cite{akopyan2015truenorth}); un vertice con grado elevato
+    (come nei grafi irregolari del Gset) deve essere suddiviso su più unità o
+    più core.
+    \item \textbf{Partizionamento del grafo sulla macchina.} Assegnare i vertici ai core in modo da minimizzare il traffico tra core è esso stesso
+    un problema di partizionamento (un taglio \emph{minimo} bilanciato): la mappatura del Max-Cut sull'hardware richiede di risolvere un problema affine.
+    \item \textbf{Numero di neuroni per vertice.} Se ogni vertice richiede più unità (ad esempio sorgenti di rumore o coppie eccitatorie-inibitorie), il numero di neuroni disponibili limita fortemente fisicamente la dimensione massima del grafo.
+    \item \textbf{Sincronizzazione e comunicazione tra chip.} Con più chip, il
+    costo di comunicazione e di sincronizzazione entra nel tempo e nell'energia.
+    \item \textbf{Simulazione vs hardware.} La simulazione software, come in questo caso, di una SNN misura il modello algoritmico, non il consumo di un processore neuromorfico fisico, ovviamente  eseguita su CPU o GPU non garantisce alcun vantaggio di tipo energetico rispetto a un algoritmo classico ottimizzato.
+\end{itemize}
+
+\subsubsection{Reti di Hopfield}
+Le reti di Hopfield sono reti neurali ricorrenti introdotte come modelli di memoria associativa e successivamente utilizzate anche per affrontare problemi di ottimizzazione
 \cite{hopfield1982neural,hopfield1984neurons}.
 
 Una rete di Hopfield è costituita da neuroni con stati
@@ -1756,7 +1759,7 @@ delle interazioni con gli altri neuroni.
 In condizioni appropriate, è possibile definire una funzione
 di energia della rete che diminuisce durante gli aggiornamenti
 asincroni. La dinamica tende quindi a raggiungere uno stato
-stabile, corrispondente a un minimo locale dell'energia.
+stabile, corrispondente a un \textbf{minimo locale}, o nel caso ottimale \textbf{globale} dell'energia.
 
 Per collegare una rete di Hopfield al Max-Cut, si può
 rappresentare ogni vertice del grafo mediante un neurone e
@@ -1771,28 +1774,19 @@ E(\boldsymbol{s})=
 \frac{1}{2}
 \sum_{\{i,j\}\in E}w_{ij}s_i s_j,
 \]
-a meno di costanti additive e di una convenzione sul fattore
-di scala. Infatti, poiché
+Poiché
 \[
 C(\boldsymbol{s})=
 \frac{1}{2}\sum_{\{i,j\}\in E}w_{ij}
 -
 \frac{1}{2}\sum_{\{i,j\}\in E}w_{ij}s_i s_j,
 \]
-la massimizzazione del taglio equivale alla minimizzazione
-dell'energia indicata.
+la massimizzazione del taglio equivale alla minimizzazione dell'energia indicata.
 
-Questo collegamento permette di interpretare la ricerca
-del Max-Cut come un processo di rilassamento dinamico della
-rete verso una configurazione a bassa energia.
+Questo collegamento permette di interpretare la ricerca del Max-Cut come un processo di rilassamento dinamico della rete verso una configurazione a bassa energia.
 
 Il principale vantaggio è la possibilità di sfruttare
-aggiornamenti locali e, in alcune implementazioni, un elevato
-grado di parallelismo. Tuttavia, una rete deterministica
-può convergere verso un minimo locale, senza raggiungere
-necessariamente il minimo globale. Inoltre, il consumo
-energetico dipende dalla modalità di aggiornamento, dal
-numero di iterazioni e dall'architettura hardware.
+aggiornamenti locali e, in alcune implementazioni, un elevato grado di parallelismo. Tuttavia, una rete deterministica può convergere verso un minimo locale, senza raggiungere necessariamente il minimo globale. Inoltre, il consumo energetico dipende dalla modalità di aggiornamento, dal numero di iterazioni e dall'architettura hardware, come precedentemente detto.
 
 \subsubsection{Boltzmann Machines}
 
@@ -1839,143 +1833,6 @@ anche costi legati al campionamento e alla scelta dei
 parametri. Non garantisce, in generale, che la configurazione
 di energia minima venga individuata in un tempo limitato.
 
-\subsubsection{Spiking Neural Networks}
-
-Le \textit{Spiking Neural Networks} (SNN), o reti neurali
-a impulsi, costituiscono una famiglia di modelli neurali
-in cui l'informazione è trasmessa mediante eventi discreti
-chiamati \textit{spike}. A differenza delle reti neurali
-tradizionali, che spesso utilizzano attivazioni continue
-o aggiornamenti sincroni, le SNN descrivono l'evoluzione
-temporale dell'attività neuronale attraverso impulsi.
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.72\textwidth]{0_neurons_activation.png}
-    \caption{Schema del potenziale neuronale e dell'attivazione a soglia, dalle risorse video raccolte in \texttt{docs}. Il modello digitale è un'astrazione e dipende dalle equazioni adottate.}
-    \label{fig:neuron-threshold}
-\end{figure}
-
-In un modello semplificato, ciascun neurone possiede
-una variabile di stato, come il potenziale di membrana,
-che evolve nel tempo in risposta agli impulsi in ingresso.
-Quando il potenziale supera una soglia, il neurone genera
-uno spike e il suo stato viene aggiornato secondo le regole
-del modello adottato.
-
-Un esempio è il neurone leaky integrate-and-fire (LIF), il cui potenziale
-di membrana $u_i(t)$ può essere descritto, tra due eventi di scarica, da
-\[
-\tau_m\frac{du_i}{dt}=-(u_i-u_{\mathrm{rest}})+R I_i(t).
-\]
-Quando $u_i(t)$ raggiunge la soglia $u_{\mathrm{th}}$, il neurone emette
-uno spike e il potenziale viene riportato a un valore di reset. Qui
-$I_i(t)$ somma gli ingressi sinaptici e $\tau_m$ controlla la costante
-temporale. Esistono modelli più ricchi; soglia, reset, ritardo sinaptico,
-refrattarietà e precisione numerica modificano la dinamica e il costo.
-Gli spike possono essere rappresentati come treni temporali
-$s_i(t)=\sum_k\delta(t-t_i^k)$, quindi l'informazione può risiedere
-nel tempo di emissione, nella frequenza o in codifiche distribuite.
-Il problema Max-Cut richiede inoltre un decoder che trasformi l'attività
-della rete in un'etichetta binaria per ciascun vertice.
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.72\textwidth]{2_snn.png}
-    \caption{Rappresentazione schematica di una rete neurale a impulsi dal materiale video raccolto in \texttt{docs}.}
-    \label{fig:snn-schematic}
-\end{figure}
-
-L'applicazione delle SNN al Max-Cut richiede una codifica
-del problema nella dinamica della rete. I vertici del grafo
-possono essere associati a neuroni o variabili neuronali,
-mentre i pesi degli archi vengono incorporati nelle
-interazioni tra le unità. L'obiettivo è progettare la
-dinamica affinché l'attività della rete converga, o produca
-una configurazione interpretabile, come un taglio di valore
-elevato.
-
-Rispetto alle reti neurali convenzionali, le SNN possono
-sfruttare una computazione basata su eventi e, quando
-implementate su hardware neuromorfico appropriato, ridurre
-le operazioni necessarie per neuroni inattivi. Questa
-caratteristica rende le SNN interessanti per applicazioni
-in cui il consumo energetico costituisce un vincolo
-importante.
-
-È tuttavia necessario distinguere il potenziale di
-efficienza energetica dalle prestazioni effettivamente
-misurate. Il consumo dipende dal modello neuronale, dalla
-densità degli spike, dalla codifica del problema, dalla
-comunicazione tra neuroni e dall'hardware utilizzato.
-La simulazione di una SNN su una CPU o una GPU convenzionale,
-ad esempio, non garantisce un vantaggio energetico rispetto
-a un algoritmo classico ottimizzato.
-
-Inoltre, non tutte le SNN possiedono una funzione di energia
-che diminuisce monotonamente, né tutte garantiscono la
-convergenza verso un ottimo locale o globale del Max-Cut.
-Tali proprietà devono essere dimostrate per la specifica
-architettura e la dinamica considerate.
-
-Per queste ragioni, l'impiego delle SNN nel Max-Cut
-rappresenta una direzione di ricerca promettente, soprattutto
-quando si considera la co-progettazione tra algoritmo,
-dinamica neuronale e hardware a basso consumo.
-
-\paragraph{Memorie memristive.}
-I memristori sono dispositivi la cui risposta elettrica dipende dalla
-storia degli ingressi; in specifiche condizioni, una relazione
-corrente-tensione mostra un ciclo di isteresi e la conduttanza può
-conservare uno stato dopo la rimozione dello stimolo. Questa proprietà
-consente di rappresentare pesi sinaptici e, in alcune architetture,
-di collocare memoria e operazione vicino allo stesso elemento fisico.
-Non ogni implementazione neuromorfica usa memristori: molti chip
-neuromorfici sono realizzati con circuiti CMOS digitali. Nei dispositivi
-analogici o resistivi, variabilità, rumore, deriva, endurance, precisione
-e programmabilità sono vincoli da includere nella valutazione, insieme
-all'energia di scrittura e di lettura.
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.72\textwidth]{3_neuro_chip.png}
-    \caption{Illustrazione di un chip neuromorfico dal materiale video raccolto in \texttt{docs}. Non rappresenta necessariamente l'architettura o il dispositivo usato negli esperimenti.}
-    \label{fig:neuromorphic-chip}
-\end{figure}
-
-\paragraph{Architettura e limiti del parallelismo a eventi.}
-Nei processori convenzionali memoria e unità di calcolo sono spesso
-componenti distinte; il trasferimento dei dati può quindi contribuire al
-tempo e all'energia. Le architetture neuromorfiche cercano di avvicinare
-memoria e calcolo e di instradare eventi in modo sparso e asincrono. Questi
-principi, discussi nei video di Architecture All Access, non descrivono
-però ogni sistema neuromorfico: esistono architetture digitali, analogiche
-e miste, con modelli neuronali e reti di comunicazione differenti.
-
-La sparsità è vantaggiosa solo se l'attività resta effettivamente sparsa
-e se il costo di generare, instradare e accumulare gli spike non annulla il
-risparmio. Un grafo Max-Cut denso può richiedere molte interazioni; la
-mappatura può incontrare limiti di memoria sinaptica, fan-in, precisione
-dei pesi e banda di comunicazione. Con più chip vanno conteggiati anche
-comunicazione e sincronizzazione; inoltre host e acceleratore possono
-entrambi essere necessari per codificare l'istanza e decodificare la
-soluzione. Il confronto deve quindi distinguere energia del core, energia
-del dispositivo e costo end-to-end.
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.86\textwidth]{neuro_vs_feed.png}
-    \caption{Confronto concettuale tra elaborazione convenzionale e rappresentazione neuromorfica a eventi, dal materiale video raccolto in \texttt{docs}. Lo schema non costituisce una misura prestazionale.}
-    \label{fig:neuromorphic-versus-conventional}
-\end{figure}
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.68\textwidth]{1_neural_networks_architecture.png}
-    \caption{Schema architetturale della rete neurale riportato nel materiale video introduttivo. La figura ha funzione illustrativa e non descrive una mappatura specifica del Max-Cut.}
-    \label{fig:neural-network-architecture}
-\end{figure}
-
 \subsection{QUBO e risolutori specializzati}
 
 Una formulazione particolarmente utile per collegare
@@ -2017,7 +1874,7 @@ w_{ij}(x_i+x_j-2x_i x_j).
 La massimizzazione di questa funzione equivale alla
 minimizzazione della sua opposta:
 \[
-\boxed{
+{
 \min_{\boldsymbol{x}\in\{0,1\}^{n}}
 -C(\boldsymbol{x})
 }.
@@ -2040,34 +1897,19 @@ stocastiche, annealing simulato o fisico, oppure altre
 tecniche specializzate.
 
 Il vantaggio principale è la possibilità di mappare il
-problema su rappresentazioni e architetture differenti.
-Il limite è che la formulazione QUBO non rende il problema
-intrinsecamente facile: la complessità dipende dall'istanza,
-dal risolutore e dalle risorse disponibili. Per un confronto
-corretto occorre inoltre considerare eventuali costi di
+problema su rappresentazioni e architetture differenti. Il limite è che la formulazione QUBO non rende il problema intrinsecamente facile: la complessità dipende dall'istanza, dal risolutore e dalle risorse disponibili. Per un confronto corretto occorre inoltre considerare eventuali costi di
 conversione, trasferimento dei dati, calibrazione e
 decodifica della soluzione.
 
 \subsection{Confronto tra gli approcci}
 
-Le famiglie di metodi considerate presentano caratteristiche
-differenti e non possono essere confrontate esclusivamente
-sulla base del tempo di esecuzione o del valore finale del
-taglio.
+Le famiglie di metodi considerate presentano caratteristiche differenti e non possono essere confrontate esclusivamente sulla base del tempo di esecuzione o del valore finale del taglio.
 
-L'algoritmo di Goemans--Williamson offre una garanzia teorica
-di approssimazione, mentre le euristiche greedy privilegiano
-la semplicità e la rapidità. Il Simulated Annealing introduce
-una ricerca stocastica che consente di superare alcuni ottimi
-locali. Le reti di Hopfield e le Boltzmann Machines
-riformulano il problema in termini di dinamiche di rete e
-funzioni di energia. Le SNN aggiungono la dimensione temporale
-e una computazione basata su eventi, mentre i QUBO solvers
-forniscono un'interfaccia comune per diverse tecnologie
-di ottimizzazione.
+L'algoritmo di Goemans-Williamson offre una garanzia teorica di approssimazione, mentre le euristiche greedy privilegiano la semplicità e la rapidità. Il Simulated Annealing introduce una ricerca stocastica che consente di superare alcuni ottimi locali. Le reti di Hopfield e le Boltzmann Machines riformulano il problema in termini di dinamiche di rete e
+funzioni di energia. Le SNN aggiungono la dimensione temporale e una computazione basata su eventi. 
+I QUBO solvers forniscono un'interfaccia comune per diverse tecnologie di ottimizzazione.
 
-Per valutare questi metodi in modo sistematico, è utile
-considerare almeno le seguenti metriche:
+Per valutare questi metodi in modo sistematico, è utile considerare almeno le seguenti metriche:
 \begin{itemize}
     \item \textbf{Qualità della soluzione}: valore del taglio
     ottenuto e, quando disponibile, rapporto rispetto
@@ -2076,36 +1918,21 @@ considerare almeno le seguenti metriche:
     per produrre una soluzione, includendo gli eventuali
     costi di inizializzazione e trasferimento;
     \item \textbf{Consumo energetico}: energia totale
-    necessaria per completare il calcolo, misurata in joule;
+    necessaria per completare il calcolo, misurata in joule (purtroppo non disponibile);
     \item \textbf{Scalabilità}: comportamento al crescere
     del numero di vertici e archi;
     \item \textbf{Riproducibilità e robustezza}: variabilità
     dei risultati tra esecuzioni e sensibilità ai parametri;
     \item \textbf{Costo hardware}: risorse di calcolo,
-    memoria e dispositivi specializzati richiesti.
+    memoria e dispositivi specializzati richiesti (purtroppo non disponibile).
 \end{itemize}
 
-La domanda di ricerca si traduce in quattro assi di confronto. La qualità
-va misurata rispetto al valore ottimo quando noto o a un limite superiore
-esplicitamente dichiarato: per Gset, il best-known è un riferimento e non
-va presentato come ottimo certificato in tutti i casi. La convergenza va
-descritta con criteri operativi comuni (budget di tempo o iterazioni,
-criterio di arresto e andamento dell'obiettivo), perché il termine non
-implica la stessa proprietà per un metodo iterativo e per una dinamica
-fisica. Il costo computazionale deve includere preparazione, trasferimenti
-e decodifica, oltre al tempo del kernel. La scalabilità va valutata sia
-rispetto al numero di vertici sia al numero di archi, alla densità, ai
-limiti di memoria e all'eventuale partizionamento.
+La domanda di ricerca si traduce in quattro assi di confronto. La qualità va misurata rispetto al valore ottimo quando noto o a un limite superiore
+esplicitamente dichiarato: per Gset, il best-known è un riferimento e non va presentato come ottimo certificato in tutti i casi. La convergenza va
+descritta con criteri operativi comuni (budget di tempo o iterazioni, criterio di arresto e andamento dell'obiettivo), perché il termine non implica la stessa proprietà per un metodo iterativo e per una dinamica fisica. Il costo computazionale deve includere preparazione, trasferimenti e decodifica, oltre al tempo del kernel. La scalabilità va valutata sia rispetto al numero di vertici sia al numero di archi, alla densità, ai limiti di memoria e all'eventuale partizionamento.
 
-Per l'energia occorre dichiarare il confine del sistema (solo acceleratore
-oppure host e acceleratore), la durata, il numero di ripetizioni e la
-strumentazione. Le metriche per spike o per operazione sinaptica
-caratterizzano il dispositivo, ma non sostituiscono i joule necessari a
-produrre una soluzione di qualità comparabile. Per i metodi stocastici
-vanno riportate distribuzione, media e dispersione su più semi; per tutti
-i metodi vanno specificati parametri, precisione, arresto e hardware.
-Confronti a budget diversi non permettono di attribuire gli scarti al solo
-paradigma.
+Per l'energia occorre dichiarare il confine del sistema (solo acceleratore oppure host e acceleratore), la durata, il numero di ripetizioni e la strumentazione. Le metriche per spike o per operazione sinaptica caratterizzano il dispositivo, ma non sostituiscono i joule necessari a produrre una soluzione di qualità comparabile. Per i metodi stocastici vanno riportate distribuzione, media e dispersione su più semi; per tutti i metodi vanno specificati parametri, precisione, arresto e hardware.
+Confronti a budget diversi non permettono di attribuire gli scarti al solo paradigma.
 
 In particolare, per confrontare metodi convenzionali e
 neuromorfici è necessario utilizzare istanze comparabili,
@@ -2473,13 +2300,12 @@ Per la valutazione sperimentale degli algoritmi di
 ottimizzazione sono state considerate risorse contenenti
 istanze di benchmark per il problema Max-Cut.
 
-\begin{thebibliography}{20}
+\begin{thebibliography}{99}
 
 \bibitem{gset}
 Y. Ye,
 \textit{Gset: Graph Collection}.
 Disponibile online:
-
 \url{https://web.stanford.edu/~yyye/yyye/Gset/}.
 
 \bibitem{maxcutbenchmark}
@@ -2487,29 +2313,23 @@ Disponibile online:
 \textit{max-cut-problem-benchmark}.
 Repository GitHub.
 Disponibile online:
-
 \url{https://github.com/0816keisuke/max-cut-problem-benchmark}.
 
 \bibitem{erdosrenyi}
 \textit{Erd\H{o}s--R\'enyi model}.
 Wikipedia.
 Disponibile online:
-
-\url{https://en.wikipedia.org/wiki/Erd\H{o}s%E2%80%93R\'enyi_model}.
+\url{https://en.wikipedia.org/wiki/Erd\%C5\%91s\%E2\%80\%93R\%C3\%A9nyi_model}.
 
 \bibitem{erdos1959}
 P. Erd\H{o}s and A. R\'enyi,
 \textit{On Random Graphs I.},
 Publicationes Mathematicae, vol. 6, pp. 290--297, 1959.
-Disponibile online:
-
 \url{https://www.renyi.hu/~p_erdos/1959-11.pdf}.
 
 \bibitem{erdoslecture}
 \textit{Class 09: Erdos-Renyi Random Graph}.
 Lezione video.
-Disponibile online:
-
 \url{https://www.youtube.com/watch?v=XwVZ5VttrW0}.
 
 \bibitem{stanfordcs224w}
@@ -2517,9 +2337,17 @@ Stanford University,
 \textit{CS224W: Machine Learning with Graphs -- Lecture 14.2:
 Erdos Renyi Random Graphs}, 2021.
 Lezione video.
-Disponibile online:
-
 \url{https://www.youtube.com/watch?v=VC43S6Thwg0}.
+
+\bibitem{karp1972reducibility}
+R. M. Karp,
+``Reducibility among combinatorial problems,''
+in \textit{Complexity of Computer Computations}, Plenum Press, 1972, pp. 85--103.
+
+\bibitem{garey1976some}
+M. R. Garey, D. S. Johnson, and L. Stockmeyer,
+``Some simplified NP-complete graph problems,''
+\textit{Theoretical Computer Science}, vol. 1, no. 3, pp. 237--267, 1976.
 
 \bibitem{goemans1995improved}
 M. X. Goemans and D. P. Williamson,
@@ -2527,6 +2355,59 @@ M. X. Goemans and D. P. Williamson,
 Problems Using Semidefinite Programming,''
 \textit{Journal of the ACM}, vol. 42, no. 6, pp. 1115--1145, 1995.
 \url{https://doi.org/10.1145/227683.227684}.
+
+\bibitem{hastad2001some}
+J. H{\aa}stad,
+``Some optimal inapproximability results,''
+\textit{Journal of the ACM}, vol. 48, no. 4, pp. 798--859, 2001.
+
+\bibitem{khot2007optimal}
+S. Khot, G. Kindler, E. Mossel, and R. O'Donnell,
+``Optimal inapproximability results for MAX-CUT and other 2-variable CSPs?''
+\textit{SIAM Journal on Computing}, vol. 37, no. 1, pp. 319--357, 2007.
+
+\bibitem{hadlock1975finding}
+F. Hadlock,
+``Finding a maximum cut of a planar graph in polynomial time,''
+\textit{SIAM Journal on Computing}, vol. 4, no. 3, pp. 221--225, 1975.
+
+\bibitem{benlic2013breakout}
+U. Benlic and J.-K. Hao,
+``Breakout local search for the max-cut problem,''
+\textit{Engineering Applications of Artificial Intelligence}, vol. 26, no. 3,
+pp. 1162--1173, 2013.
+
+\bibitem{kochenberger2013solving}
+G. Kochenberger, J.-K. Hao, Z. L\"u, H. Wang, and F. Glover,
+``Solving large scale max cut problems via tabu search,''
+\textit{Journal of Heuristics}, vol. 19, no. 4, pp. 565--571, 2013.
+
+\bibitem{burer2002rank}
+S. Burer, R. D. C. Monteiro, and Y. Zhang,
+``Rank-two relaxation heuristics for max-cut and other binary quadratic programs,''
+\textit{SIAM Journal on Optimization}, vol. 12, no. 2, pp. 503--521, 2002.
+
+\bibitem{kirkpatrick1983optimization}
+S. Kirkpatrick, C. D. Gelatt, and M. P. Vecchi,
+``Optimization by Simulated Annealing,''
+\textit{Science}, vol. 220, no. 4598, pp. 671--680, 1983.
+\url{https://doi.org/10.1126/science.220.4598.671}.
+
+\bibitem{metropolis1953equation}
+N. Metropolis, A. W. Rosenbluth, M. N. Rosenbluth, A. H. Teller, and E. Teller,
+``Equation of state calculations by fast computing machines,''
+\textit{The Journal of Chemical Physics}, vol. 21, no. 6, pp. 1087--1092, 1953.
+
+\bibitem{geman1984stochastic}
+S. Geman and D. Geman,
+``Stochastic relaxation, Gibbs distributions, and the Bayesian restoration of images,''
+\textit{IEEE Transactions on Pattern Analysis and Machine Intelligence},
+vol. 6, no. 6, pp. 721--741, 1984.
+
+\bibitem{hajek1988cooling}
+B. Hajek,
+``Cooling schedules for optimal annealing,''
+\textit{Mathematics of Operations Research}, vol. 13, no. 2, pp. 311--329, 1988.
 
 \bibitem{hopfield1982neural}
 J. J. Hopfield,
@@ -2544,26 +2425,166 @@ like those of two-state neurons,''
 no. 10, pp. 3088--3092, 1984.
 \url{https://doi.org/10.1073/pnas.81.10.3088}.
 
+\bibitem{hopfieldtank1985neural}
+J. J. Hopfield and D. W. Tank,
+```Neural' computation of decisions in optimization problems,''
+\textit{Biological Cybernetics}, vol. 52, pp. 141--152, 1985.
+
+\bibitem{goles1981periodic}
+E. Goles and J. Olivos,
+``Periodic behaviour of generalized threshold functions,''
+\textit{Discrete Mathematics}, vol. 30, no. 2, pp. 187--189, 1980.
+
 \bibitem{ackley1985learning}
 D. H. Ackley, G. E. Hinton, and T. J. Sejnowski,
 ``A learning algorithm for Boltzmann machines,''
 \textit{Cognitive Science}, vol. 9, no. 1, pp. 147--169, 1985.
 \url{https://doi.org/10.1207/s15516709cog0901_7}.
 
-\bibitem{kirkpatrick1983optimization}
-S. Kirkpatrick, C. D. Gelatt, and M. P. Vecchi,
-``Optimization by Simulated Annealing,''
-\textit{Science}, vol. 220, no. 4598, pp. 671--680, 1983.
-\url{https://doi.org/10.1126/science.220.4598.671}.
+\bibitem{buesing2011neural}
+L. Buesing, J. Bill, B. Nessler, and W. Maass,
+``Neural dynamics as sampling: a model for stochastic computation in
+recurrent networks of spiking neurons,''
+\textit{PLoS Computational Biology}, vol. 7, no. 11, e1002211, 2011.
 
-\bibitem{video_neuromorphic}
-Computerphile, ``Brain-Like (Neuromorphic) Computing''; Architecture All
-Access, ``Neuromorphic Computing, Parts 1--2''; ``Neuromorphic Chips: The
-Future of AI Computing''; e ``Neuromorphic Computing -- How the Brain-Inspired
-Technology.'' Video e appunti raccolti in \texttt{docs/videos\_notes.txt},
-consultati il 26 novembre 2026.
+\bibitem{gerstner2014neuronal}
+W. Gerstner, W. M. Kistler, R. Naud, and L. Paninski,
+\textit{Neuronal Dynamics: From Single Neurons to Networks and Models of Cognition},
+Cambridge University Press, 2014.
+
+\bibitem{rosenblatt1958perceptron}
+F. Rosenblatt,
+``The perceptron: a probabilistic model for information storage and organization
+in the brain,''
+\textit{Psychological Review}, vol. 65, no. 6, pp. 386--408, 1958.
+
+\bibitem{neftci2019surrogate}
+E. O. Neftci, H. Mostafa, and F. Zenke,
+``Surrogate gradient learning in spiking neural networks,''
+\textit{IEEE Signal Processing Magazine}, vol. 36, no. 6, pp. 51--63, 2019.
+
+\bibitem{mead1990neuromorphic}
+C. Mead,
+``Neuromorphic electronic systems,''
+\textit{Proceedings of the IEEE}, vol. 78, no. 10, pp. 1629--1636, 1990.
+
+\bibitem{chua1971memristor}
+L. O. Chua,
+``Memristor---the missing circuit element,''
+\textit{IEEE Transactions on Circuit Theory}, vol. 18, no. 5, pp. 507--519, 1971.
+
+\bibitem{strukov2008missing}
+D. B. Strukov, G. S. Snider, D. R. Stewart, and R. S. Williams,
+``The missing memristor found,''
+\textit{Nature}, vol. 453, pp. 80--83, 2008.
+
+\bibitem{sebastian2020memory}
+A. Sebastian, M. Le Gallo, R. Khaddam-Aljameh, and E. Eleftheriou,
+``Memory devices and applications for in-memory computing,''
+\textit{Nature Nanotechnology}, vol. 15, pp. 529--544, 2020.
+
+\bibitem{horowitz2014computing}
+M. Horowitz,
+``Computing's energy problem (and what we can do about it),''
+in \textit{IEEE International Solid-State Circuits Conference (ISSCC)}, 2014, pp. 10--14.
+
+\bibitem{merolla2014million}
+P. A. Merolla \textit{et al.},
+``A million spiking-neuron integrated circuit with a scalable communication
+network and interface,''
+\textit{Science}, vol. 345, no. 6197, pp. 668--673, 2014.
+\url{https://doi.org/10.1126/science.1254642}.
+
+\bibitem{akopyan2015truenorth}
+F. Akopyan \textit{et al.},
+``TrueNorth: Design and tool flow of a 65 mW 1 million neuron programmable
+neurosynaptic chip,''
+\textit{IEEE Transactions on Computer-Aided Design of Integrated Circuits and
+Systems}, vol. 34, no. 10, pp. 1537--1557, 2015.
+
+\bibitem{davies2018loihi}
+M. Davies \textit{et al.},
+``Loihi: A neuromorphic manycore processor with on-chip learning,''
+\textit{IEEE Micro}, vol. 38, no. 1, pp. 82--99, 2018.
+
+\bibitem{davies2021advancing}
+M. Davies, A. Wild, G. Orchard, Y. Sandamirskaya, G. A. Fonseca Guerra, P. Joshi,
+P. Plank, and S. R. Risbud,
+``Advancing neuromorphic computing with Loihi: A survey of results and outlook,''
+\textit{Proceedings of the IEEE}, vol. 109, no. 5, pp. 911--934, 2021.
+
+\bibitem{azevedo2009equal}
+F. A. C. Azevedo \textit{et al.},
+``Equal numbers of neuronal and nonneuronal cells make the human brain an
+isometrically scaled-up primate brain,''
+\textit{Journal of Comparative Neurology}, vol. 513, no. 5, pp. 532--541, 2009.
+
+\bibitem{cai2020power}
+F. Cai, S. Kumar, T. Van Vaerenbergh \textit{et al.},
+``Power-efficient combinatorial optimization using intrinsic noise in memristor
+Hopfield neural networks,''
+\textit{Nature Electronics}, vol. 3, pp. 409--418, 2020.
+\url{https://doi.org/10.1038/s41928-020-0436-6}.
+
+\bibitem{theilman2023stochastic}
+B. H. Theilman, Y. Wang, O. Parekh, W. Severa, J. D. Smith, and J. B. Aimone,
+``Stochastic neuromorphic circuits for solving MAXCUT,''
+in \textit{IEEE International Parallel and Distributed Processing Symposium
+(IPDPS)}, 2023, pp. 779--787. Preprint: arXiv:2210.02588.
+
+\bibitem{inagaki2016coherent}
+T. Inagaki \textit{et al.},
+``A coherent Ising machine for 2000-node optimization problems,''
+\textit{Science}, vol. 354, no. 6312, pp. 603--606, 2016.
+
+\bibitem{goto2019combinatorial}
+H. Goto, K. Tatsumura, and A. R. Dixon,
+``Combinatorial optimization by simulating adiabatic bifurcations in nonlinear
+Hamiltonian systems,''
+\textit{Science Advances}, vol. 5, no. 4, eaav2372, 2019.
+
+\bibitem{aramon2019physics}
+M. Aramon \textit{et al.},
+``Physics-inspired optimization for quadratic unconstrained problems using a
+digital annealer,''
+\textit{Frontiers in Physics}, vol. 7, art. 48, 2019.
+
+\bibitem{farhi2014quantum}
+E. Farhi, J. Goldstone, and S. Gutmann,
+``A quantum approximate optimization algorithm,''
+arXiv:1411.4028, 2014.
+
+\bibitem{ronnow2014defining}
+T. F. R{\o}nnow \textit{et al.},
+``Defining and detecting quantum speedup,''
+\textit{Science}, vol. 345, no. 6195, pp. 420--424, 2014.
+
+\bibitem{dolan2002benchmarking}
+E. D. Dolan and J. J. Mor\'e,
+``Benchmarking optimization software with performance profiles,''
+\textit{Mathematical Programming}, vol. 91, pp. 201--213, 2002.
+
+\bibitem{video_aaa1}
+Architecture All Access, ``Neuromorphic Computing, Part 1.''
+Video. \url{https://youtu.be/6Dcs6fQglRA}.
+
+\bibitem{video_aaa2}
+Architecture All Access, ``Neuromorphic Computing, Part 2.''
+Video. \url{https://youtu.be/XWds3FIVm0U}.
+
+\bibitem{video_computerphile}
+Computerphile, ``Brain-Like (Neuromorphic) Computing.''
+Video. \url{https://youtu.be/Qow8pIvExH4}.
+
+\bibitem{video_chips}
+``Neuromorphic Chips: The Future of AI Computing.''
+Video. \url{https://youtu.be/LxOOj-mkQV8}.
+
+\bibitem{video_howbrain}
+``Neuromorphic Computing -- How the Brain-Inspired Technology \ldots{} Neuromorphic
+Artificial Intelligence.''
+Video. \url{https://youtu.be/u9pulFlavIM}.
 
 \end{thebibliography}
-
 
 \end{document}
