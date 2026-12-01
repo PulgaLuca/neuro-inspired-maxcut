@@ -2127,6 +2127,147 @@ interpretata come prestazione uniforme su tutta la famiglia Gset.
 La Figura \ref{fig:gset-macro-runtime} è influenzata da un run Simulated
 Annealing su G14 con stato \texttt{time\_limit} e runtime registrato di circa 3\,298 s. Anche un run Simulated Annealing su G22 supera il budget registrato. Questi record sono stati mantenuti nell'aggregazione.
 
+\subsubsection{Confronto tra qualità, runtime e timeout}
+\label{subsec:qualita-runtime-timeout}
+
+Per ciascuna coppia istanza-algoritmo sono stati aggregati i cinque run disponibili. La Tabella~\ref{tab:gset-quality-runtime} riporta la mediana della qualità (\texttt{cut\_fraction}) e del runtime, insieme al numero di run terminati con timeout. Le mediane sono utilizzate per descrivere la
+prestazione tipica e ridurre la sensibilità ai valori estremi. Le distribuzioni complete e i quantili sono mostrati nelle
+Figure~\ref{fig:gset-quality-distribution}--\ref{fig:gset-pareto}.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \caption{Mediana della qualità, mediana del runtime e timeout per
+    istanza e algoritmo. Ogni configurazione comprende cinque run.
+    La qualità è espressa come frazione del taglio; il runtime è in secondi.}
+    \label{tab:gset-quality-runtime}
+    \begin{tabular}{llrrr}
+        \hline
+        Istanza & Algoritmo & Qualità mediana & Runtime mediano (s) & Timeout \\
+        \hline
+        G1  & Simulated annealing & 0.6043 & 30.696 & 0/5 \\
+        G1  & Boltzmann          & 0.6010 & 23.244 & 0/5 \\
+        G1  & Hopfield           & 0.5908 & 0.110  & 0/5 \\
+        G1  & Local search       & 0.5903 & 0.383  & 0/5 \\
+        G1  & SNN                & 0.5816 & 12.225 & 0/5 \\
+        \hline
+        G2  & Simulated annealing & 0.6041 & 22.441 & 0/5 \\
+        G2  & Boltzmann           & 0.6025 & 21.210 & 0/5 \\
+        G2  & Hopfield            & 0.5917 & 0.165  & 0/5 \\
+        G2  & Local search        & 0.5909 & 0.237  & 0/5 \\
+        G2  & SNN                 & 0.5785 & 13.749 & 0/5 \\
+        \hline
+        G11 & Simulated annealing & 0.3488 & 24.797 & 0/5 \\
+        G11 & Boltzmann           & 0.3413 & 25.787 & 0/5 \\
+        G11 & Hopfield            & 0.2650 & 0.061  & 0/5 \\
+        G11 & Local search        & 0.2600 & 0.163  & 0/5 \\
+        G11 & SNN                 & 0.1238 & 14.744 & 0/5 \\
+        \hline
+        G14 & Simulated annealing & 0.6485 & 88.918 & 1/5 \\
+        G14 & Boltzmann           & 0.6453 & 99.735 & 0/5 \\
+        G14 & Hopfield            & 0.6214 & 0.251  & 0/5 \\
+        G14 & Local search        & 0.6193 & 0.094  & 0/5 \\
+        G14 & SNN                 & 0.5852 & 57.710 & 0/5 \\
+        \hline
+        G22 & Simulated annealing & 0.6646 & 20.819 & 1/5 \\
+        G22 & Boltzmann           & 0.6628 & 98.104 & 0/5 \\
+        G22 & Hopfield            & 0.6393 & 1.880  & 0/5 \\
+        G22 & Local search        & 0.6416 & 0.465  & 0/5 \\
+        G22 & SNN                 & 0.6114 & 120.004 & 5/5 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+
+
+Nel macro-run considerato, simulated annealing ha ottenuto la qualità mediana più alta su tutte e cinque le istanze. Hopfield e local search hanno mostrato runtime mediani inferiori rispetto agli altri metodi, ma con qualità mediane inferiori a quelle dei metodi Boltzmann e simulated annealing.
+La SNN ha riportato la qualità mediana più bassa nelle istanze considerate.
+
+\textit{Questi risultati descrivono le configurazioni e i run disponibili e non sono
+sufficienti, da soli, a stabilire una superiorità generale degli algoritmi.}
+
+La Figura~\ref{fig:gset-quality-distribution} mostra la distribuzione della qualità sui run ripetuti. La classifica in Figura~\ref{fig:gset-ranking} ordina gli algoritmi per qualità mediana decrescente, usando il runtime mediano come criterio di spareggio. Il
+fronte di Pareto in Figura~\ref{fig:gset-pareto} riassume il compromesso tra qualità mediana da massimizzare e runtime mediano da minimizzare,
+separatamente per ciascuna istanza. Un punto è Pareto-ottimo se non esiste un altro algoritmo con qualità almeno pari e runtime non superiore, con almeno un miglioramento stretto.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1.0\textwidth]{per_instance_quality_distribution.png}
+    \caption{Distribuzione della qualità (\texttt{cut\_fraction}) per
+    algoritmo e istanza nei run ripetuti.}
+    \label{fig:gset-quality-distribution}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{per_instance_algorithm_ranking.png}
+    \caption{Classifica degli algoritmi per istanza, basata sulla mediana
+    della qualità e sul runtime mediano come criterio di spareggio.
+    La posizione 1 indica il primo classificato.}
+    \label{fig:gset-ranking}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1.0\textwidth]{per_instance_quality_runtime_pareto.png}
+    \caption{Qualità mediana in funzione del runtime mediano per ciascuna
+    istanza. La scala orizzontale è logaritmica; i cerchi indicano i punti
+    sul fronte di Pareto e le croci i punti dominati.}
+    \label{fig:gset-pareto}
+\end{figure}
+
+\FloatBarrier
+
+\subsubsection{Attività della rete SNN}
+\label{subsec:snn-attivita}
+
+I record dei run SNN contengono il numero totale di spike, il firing rate
+e il numero di aggiornamenti neuronali. Per confrontare istanze di
+dimensione diversa, sono stati calcolati anche gli spike per vertice, gli
+spike per aggiornamento e gli aggiornamenti per vertice. La
+Tabella~\ref{tab:snn-attivita} riporta la mediana dei cinque run per
+ciascuna istanza.
+
+Nel monitor del simulatore, il firing rate è definito come
+\[
+    r = \frac{N_{\mathrm{spike}}}{2\,U},
+\]
+dove $N_{\mathrm{spike}}$ è il numero totale di spike e $U$ il numero di
+aggiornamenti registrati. È quindi una misura normalizzata per esposizione
+agli aggiornamenti, non una frequenza in spike al secondo. Il rapporto
+$N_{\mathrm{spike}}/U$ è riportato separatamente come spike per
+aggiornamento.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \caption{Metriche di attività SNN: mediana dei cinque run per istanza.
+    Le colonne normalizzate sono calcolate a partire dai record di ciascun
+    run prima dell'aggregazione.}
+    \label{tab:snn-attivita}
+    \begin{tabular}{lrrrrrr}
+        \hline
+        Istanza & Vertici & Spike totali & Firing rate &
+        Aggiornamenti & Spike/vertice & Spike/aggiornamento \\
+        \hline
+        G1  & 800  & 255\,102 & 0.1594 & 800\,000  & 318.88 & 0.3189 \\
+        G2  & 800  & 243\,897 & 0.1524 & 800\,000  & 304.87 & 0.3049 \\
+        G11 & 800  &  24\,386 & 0.0152 & 800\,000  &  30.48 & 0.0305 \\
+        G14 & 800  &  68\,348 & 0.0427 & 800\,000  &  85.44 & 0.0854 \\
+        G22 & 2\,000 & 349\,745 & 0.1006 & 1\,698\,966 & 174.87 & 0.2011 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Tra le istanze con 800 vertici, G1 e G2 presentano mediane di spike per vertice e firing rate superiori a G11 e G14. G22 ha una dimensione maggiore e un numero assoluto di spike più elevato, ma valori inferiori di spike per vertice rispetto a G1 e G2. Questa descrizione è coerente con i record osservati, ma non dimostra da sola che la densità del grafo causi
+l'aumento o la diminuzione dell'attività: dimensione e struttura dell'istanza possono contribuire alla differenza.
+
+Tutti e cinque i run SNN su G22 hanno raggiunto il limite temporale. Le metriche di attività per G22 descrivono pertanto l'esecuzione fino al
+timeout, non una dinamica completa fino alla convergenza. I record analizzati sono prodotti dal simulatore SNN eseguito su CPU; non costituiscono misure su hardware neuromorfico fisico.
+
+Nei record considerati non risultano disponibili il numero di neuroni attivi distinti e la serie temporale dell'attività neuronale. Queste quantità non sono quindi incluse nel confronto.
+
+\newpage
 \FloatBarrier
 \begin{thebibliography}{99}
 
