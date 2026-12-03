@@ -12,8 +12,8 @@ G11,spiking_neural_network,5,0,0.0
 G14,boltzmann,5,0,0.0
 G14,hopfield,5,0,0.0
 G14,local_search,5,0,0.0
-G14,simulated_annealing,5,1,0.2
-G14,spiking_neural_network,5,0,0.0
+G14,simulated_annealing,5,0,0.0
+G14,spiking_neural_network,5,1,0.2
 G2,boltzmann,5,0,0.0
 G2,hopfield,5,0,0.0
 G2,local_search,5,0,0.0
@@ -22,5 +22,5 @@ G2,spiking_neural_network,5,0,0.0
 G22,boltzmann,5,0,0.0
 G22,hopfield,5,0,0.0
 G22,local_search,5,0,0.0
-G22,simulated_annealing,5,1,0.2
+G22,simulated_annealing,5,0,0.0
 G22,spiking_neural_network,5,5,1.0

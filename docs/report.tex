@@ -672,42 +672,6 @@ ma i gradi di due vertici condividono la variabile
 relativa all'eventuale arco che li collega.
 I gradi non sono quindi, in generale, indipendenti.
 
-\subsubsection{Densit\`a del grafo e ruolo di $p$}
-
-Per un grafo semplice non orientato con $n\geq2$
-vertici, la densit\`a \`e definita come il rapporto
-tra il numero di archi presenti e il numero
-massimo di archi possibili:
-\[
-    \rho(G)=\frac{|E|}{\binom{n}{2}}.
-\]
-
-Nel modello $G(n,p)$, il valore atteso della
-densit\`a coincide con $p$:
-\[
-    \mathbb{E}[\rho(G)]
-    =\frac{\mathbb{E}[|E|]}{\binom{n}{2}}
-    =p.
-\]
-
-Il parametro $p$ rappresenta quindi la densit\`a
-attesa, non necessariamente quella osservata
-in ogni singola realizzazione.
-
-Quando $p$ \`e piccolo, gli archi sono relativamente
-rari, dunque sparsi e il grafo tende a essere conseguentemte sparso. Quando
-$p$ aumenta, cresce il numero atteso di archi
-e aumenta anche il grado medio dei vertici.
-Per $p=0$ si ottiene sempre il grafo vuoto,
-mentre per $p=1$ si ottiene sempre il grafo
-completo.
-
-La densit\`a, tuttavia, non descrive da sola
-tutte le propriet\`a strutturali del grafo.
-Due grafi con lo stesso numero di archi possono
-avere disposizioni dei collegamenti molto diverse
-e, di conseguenza, differenti componenti connesse.
-    
 \subsubsection{Riproducibilit\`a degli esperimenti.}
 
 Poich\'e la generazione dipende da decisioni
@@ -1726,16 +1690,11 @@ metodi di risoluzione, tra cui algoritmi classici,
 macchine di Ising, dispositivi di annealing e altri
 acceleratori specializzati.
 
-I QUBO solvers non costituiscono un singolo algoritmo,
-ma una categoria di strumenti che accettano un problema
-espresso in forma quadratica binaria e cercano una
-configurazione di basso costo. A seconda della tecnologia,
-la ricerca può basarsi su euristiche classiche, dinamiche
-stocastiche, annealing simulato o fisico, oppure altre
+I QUBO solvers sono una categoria di strumenti che accettano un problema espresso in forma quadratica binaria e cercano una configurazione di basso costo. A seconda della tecnologia, la ricerca può basarsi su euristiche classiche, dinamiche stocastiche, simulated annealing o fisico oppure altre
 tecniche specializzate.
 
 Il vantaggio principale è la possibilità di mappare il
-problema su rappresentazioni e architetture differenti. Il limite è che la formulazione QUBO non rende il problema intrinsecamente facile in quanto la complessità dipende dall'istanza, dal risolutore ed eventualmente, in casi di efficientamento energetico, anche dalle risorse disponibili ed utilizzabili. Per un confronto corretto occorre inoltre considerare eventuali costi di conversione, trasferimento dei dati, calibrazione e decodifica della soluzione.
+problema su rappresentazioni e architetture differenti.
 
 \subsection{Confronto tra gli approcci}
 
@@ -1826,8 +1785,7 @@ Il \textbf{backend} \textbf{CPU} è disponibile; il \textbf{backend} \textbf{GPU
 Nel lavoro sperimentale descritto qui è stato usato \textbf{solo CPU}.
 
 La SNN implementata in \texttt{src/algorithms/spiking\_neural\_network.py}
-è un implementata come simulatore software, che gira su CPU e che associa a ogni vertice due neuroni LIF per codificare gli spin $+1$ e $-1$, accumula gli ingressi e usa il superamento di una threashold per decidere gli aggiornamenti asincroni. Il relativo monitor raccoglie spike positivi e negativi, firing rate (normalizzato), aggiornamenti neurali e di stato,
-eventi sinaptici. In questo caso non emula tempi di spike stocastici né costituisce un'implementazione su chip neuromorfico (possibile estensione che conseguirebbe anche l'ottenimento di spike stocastici).
+è un implementata come simulatore software, che gira su CPU e che associa a ogni vertice due neuroni LIF per codificare gli spin $+1$ e $-1$, accumula gli ingressi. In questo caso non emula tempi di spike stocastici né costituisce un'implementazione su chip neuromorfico (possibile estensione che conseguirebbe anche l'ottenimento di spike stocastici).
 
 \subsection{Configurazione Gset unificata}
 
@@ -1946,10 +1904,9 @@ e della macro-media.
     \label{fig:gset-macro-quality}
 \end{figure}
 
-La Figura \ref{fig:gset-macro-quality} sintetizza i cinque grafi senza
-confondere i valori grezzi del taglio. La dispersione fra istanze è ampia,
-quindi la macro-media va affiancata ai risultati separati per grafo e non
-interpretata come prestazione uniforme su tutta la famiglia Gset.
+\paragraph{Tempo wall-clock per algoritmo.}
+La Figura \ref{fig:gset-macro-quality} confronta il tempo medio di esecuzione dei cinque algoritmi
+sulle singole istanze Gset. Hopfield e local search presentano i tempi più brevi siccome inferiori al secondo sulle istanze da 800 vertici e di pochi secondi su G22, che contiene 2\,000 vertici. Boltzmann e simulated annealing richiedono invece decine di secondi, con valori medi che arrivano a circa 100\,s sulle istanze più impegnative. I tempi medi della SNN variano tra istanze e sono influenzati dai timeout. Le barre d'errore indicano la deviazione standard tra le cinque ripetizioni.
 
 \begin{figure}[ht]
     \centering
@@ -1965,8 +1922,7 @@ Annealing su G14 con stato \texttt{time\_limit} e runtime registrato di circa 3\
 \label{subsec:qualita-runtime-timeout}
 
 Per ciascuna coppia istanza-algoritmo sono stati aggregati i cinque run disponibili. La Tabella~\ref{tab:gset-quality-runtime} riporta la mediana della qualità (\texttt{cut\_fraction}) e del runtime, insieme al numero di run terminati con timeout. Le mediane sono utilizzate per descrivere la
-prestazione tipica e ridurre la sensibilità ai valori estremi. Le distribuzioni complete e i quantili sono mostrati nelle
-Figure~\ref{fig:gset-quality-distribution}--\ref{fig:gset-pareto}.
+prestazione tipica e ridurre la sensibilità ai valori estremi.
 
 \begin{table}[htbp]
     \centering
@@ -2020,17 +1976,6 @@ La SNN ha riportato la qualità mediana più bassa nelle istanze considerate.
 \textit{Questi risultati descrivono le configurazioni e i run disponibili e non sono
 sufficienti, da soli, a stabilire una superiorità generale degli algoritmi.}
 
-La Figura~\ref{fig:gset-quality-distribution} mostra la distribuzione della qualità sui run ripetuti. La classifica in Figura~\ref{fig:gset-ranking} ordina gli algoritmi per qualità mediana decrescente, usando il runtime mediano come criterio di spareggio. Il
-fronte di Pareto in Figura~\ref{fig:gset-pareto} riassume il compromesso tra qualità mediana da massimizzare e runtime mediano da minimizzare,
-separatamente per ciascuna istanza. Un punto è Pareto-ottimo se non esiste un altro algoritmo con qualità almeno pari e runtime non superiore, con almeno un miglioramento stretto.
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=1.0\textwidth]{per_instance_quality_distribution.png}
-    \caption{Distribuzione della qualità (\texttt{cut\_fraction}) per
-    algoritmo e istanza nei run ripetuti.}
-    \label{fig:gset-quality-distribution}
-\end{figure}
 
 \begin{figure}[htbp]
     \centering
@@ -2041,13 +1986,25 @@ separatamente per ciascuna istanza. Un punto è Pareto-ottimo se non esiste un a
     \label{fig:gset-ranking}
 \end{figure}
 
+\paragraph{Tempo CPU per algoritmo}
+Il tempo CPU segue generalmente l'andamento del tempo wall-clock: Hopfield e local search richiedono meno tempo di calcolo, mentre Boltzmann e simulated annealing ne richiedono di più. Questa vicinanza è coerente con l'elevata utilizzazione della CPU registrata per la maggior parte dei run.
+
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=1.0\textwidth]{per_instance_quality_runtime_pareto.png}
-    \caption{Qualità mediana in funzione del runtime mediano per ciascuna
-    istanza. La scala orizzontale è logaritmica; i cerchi indicano i punti
-    sul fronte di Pareto e le croci i punti dominati.}
-    \label{fig:gset-pareto}
+    \includegraphics[width=\textwidth]{/all_gset_cpu_time.png}
+    \caption{Tempo CPU medio per algoritmo e istanza Gset.}
+    \label{fig:gset-cpu-time}
+\end{figure}
+
+\paragraph{Qualità della soluzione in funzione del runtime}
+Ogni punto del grafico rappresenta la qualità media e il runtime medio di un algoritmo su una specifica istanza. Simulated annealing e Boltzmann
+tendono a collocarsi nella regione di qualità più alta, ma richiedono tempi maggiori. Hopfield e local search occupano la regione dei tempi brevi, con qualità mediamente inferiore. Solo nei run osservati, i punti della SNN risultano meno favorevoli: rispetto a Hopfield, mostrano sia qualità inferiore sia tempi maggiori su tutte le istanze. Inoltre, la comparazione tra grafi va letta tenendo conto che le istanze differiscono per dimensione e struttura.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{all_gset_quality_vs_runtime.png}
+    \caption{Qualità media della soluzione in funzione del runtime medio. Ogni punto corrisponde a una coppia algoritmo-istanza.}
+    \label{fig:gset-quality-runtime}
 \end{figure}
 
 \FloatBarrier
@@ -2094,12 +2051,10 @@ aggiornamento.
 \end{table}
 
 Tra le istanze con 800 vertici, G1 e G2 presentano mediane di spike per vertice e firing rate superiori a G11 e G14. G22 ha una dimensione maggiore e un numero assoluto di spike più elevato, ma valori inferiori di spike per vertice rispetto a G1 e G2. Questa descrizione è coerente con i record osservati, ma non dimostra da sola che la densità del grafo causi
-l'aumento o la diminuzione dell'attività: dimensione e struttura dell'istanza possono contribuire alla differenza.
+l'aumento o la diminuzione dell'attività. Sicuramente la dimensione e anche la struttura dell'istanza possono contribuire alla differenza.
 
 Tutti e cinque i run SNN su G22 hanno raggiunto il limite temporale. Le metriche di attività per G22 descrivono pertanto l'esecuzione fino al
-timeout, non una dinamica completa fino alla convergenza. I record analizzati sono prodotti dal simulatore SNN eseguito su CPU; non costituiscono misure su hardware neuromorfico fisico.
-
-Nei record considerati non risultano disponibili il numero di neuroni attivi distinti e la serie temporale dell'attività neuronale. Queste quantità non sono quindi incluse nel confronto.
+timeout, non arrivando dunque fino alla convergenza. I record analizzati sono prodotti dal simulatore SNN eseguito su CPU e conseguentemente non costituiscono misure su hardware neuromorfico fisico, non provando concretamente miglioramenti a livello energetico e di efficienza dell'algoritmo.
 
 \newpage
 \FloatBarrier

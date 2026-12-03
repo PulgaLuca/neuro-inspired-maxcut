@@ -12,10 +12,12 @@ usano per filtrare i dati.
 | 03 | `03_gset_density_activity.yaml` | 15 run | Attività e struttura su G11/G14/G1. È un confronto esplorativo tra istanze Gset diverse, non un effetto causale della sola densità. |
 | 04 | `04_snn_quality_budget.yaml` | 15 run | Qualità finale per 100/500/1000 time step; progressione temporale SNN per ciascun budget. |
 | 05 | `05_gset_structure_comparison.yaml` | 125 run | Confronto dei cinque algoritmi su G1, G2, G11, G14 e G22: qualità, qualità-tempo, tempo, memoria, CPU e struttura. G1/G2 sono densi; G11/G14 più sparsi; G22 aggiunge la scala da 2.000 vertici. |
+| 06 | `06_gset_quality_time_target.yaml` | 125 run | Curve anytime qualità-tempo e tempo per raggiungere il target empirico, con attività registrata a ogni nuovo incumbent. |
 
 Ogni esperimento usa cinque ripetizioni. I limiti massimi configurati implicano
-fino a circa **7 ore e 15 minuti** di esecuzione complessiva; molti run possono
-terminare prima del limite. Per una prova breve, modifica `repetitions`, le
+fino a circa **11 ore e 25 minuti** per l'intera sequenza 00--06; molti run
+possono terminare prima del limite. Il solo esperimento 06 ha un limite
+teorico complessivo di 4 ore e 10 minuti. Per una prova breve, modifica `repetitions`, le
 istanze o `time_limit_seconds`, poi esegui prima `validate` e `plan`.
 
 ## Run in sequenza
@@ -32,7 +34,8 @@ $experiments = @(
   "02_snn_density_activity",
   "03_gset_density_activity",
   "04_snn_quality_budget",
-  "05_gset_structure_comparison"
+  "05_gset_structure_comparison",
+  "06_gset_quality_time_target"
 )
 
 foreach ($name in $experiments) {
@@ -77,6 +80,14 @@ Puoi anche avviare una singola fase sostituendo il ciclo con, per esempio:
   `notebooks/experiment_2_activity_vs_density.ipynb` con lo stesso filtro
   esperimento, `GRAPH_TYPE_FILTER = 'gset'` e `NODE_COUNT_FILTER = None`;
   imposta `ACTIVITY_GRAPH_ID` su uno dei cinque Gset per la traccia temporale.
+- `06`: esegui `notebooks/confronto_algoritmi_gset.ipynb` con
+  `EXPERIMENT_NAME_FILTER = '06_gset_quality_time_target'` e
+  `GSET_INSTANCE = None`. Il notebook produce le curve qualità-tempo per
+  istanza, i riepiloghi e i grafici del tempo al target. I target configurati
+  sono i migliori cut trovati nel macro-run 05, quindi sono soglie empiriche
+  di confronto e non ottimi certificati. I run registrano la storia degli
+  incumbent; non è possibile ricostruire queste curve dai soli risultati
+  finali del run 05.
 
 Il nuovo esperimento esegue cinque algoritmi, su backend CPU e con cinque seed
 per istanza (125 run totali). Tutti condividono il limite di 120 s per run e le
@@ -87,7 +98,7 @@ interpretate insieme ai grafici per singolo grafo, perché le dimensioni
 differiscono. Il confronto tra istanze Gset è esplorativo: oltre alla densità
 cambiano anche altre proprietà strutturali.
 
-La configurazione 00 salva la storia degli incumbent (`capture_progress`) per
-la curva qualità-tempo. Le configurazioni 00 e 04 non impostano riferimenti
+Le configurazioni 00 e 06 salvano la storia degli incumbent (`capture_progress`)
+per la curva qualità-tempo. Le configurazioni 00 e 04 non impostano riferimenti
 `best_known_cut` o `target_cut`: aggiungi valori verificati prima del run se
 vuoi rapporti di approssimazione e tempo/probabilità al target.

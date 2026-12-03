@@ -119,6 +119,10 @@ def append_result(experiment_dir: Path, result_data: dict):
             writer.writerow(flat)
         return
 
+    # Older result rows may contain serialized activity traces larger than
+    # csv's conservative default field limit. The full trace remains in JSONL
+    # and result.json; allow reading existing summary CSVs during append.
+    csv.field_size_limit(2**31 - 1)
     with csv_path.open("r", encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         existing_fields = reader.fieldnames or []
@@ -145,7 +149,9 @@ def _flatten_mapping(values: dict, *, prefix: str) -> dict[str, object]:
         if isinstance(value, dict):
             flattened.update(_flatten_mapping(value, prefix=column))
         elif isinstance(value, (list, tuple)):
-            flattened[column] = json.dumps(value, ensure_ascii=False, default=_json_value)
+            # Keep summary.csv compact. Full time series and other arrays are
+            # already preserved in results.jsonl and each run's result.json.
+            flattened[f"{column}_count"] = len(value)
         elif _is_csv_scalar(value):
             flattened[column] = value
         else:
